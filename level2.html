@@ -1,0 +1,2074 @@
+<!--¡Buen ojo! Faltaba declarar la constante groundMat en la sección de materiales
+de level2.html (se usaba en las losas del suelo exterior alrededor del castillo,
+pero no estaba definida arriba).
+
+También aproveché para ensanchar las escaleras al ancho completo de las torres
+(24..34 y -34..-24) para que no puedas pisar fuera del borde al subir o bajar
+los 5 pisos.
+
+Aquí tienes level2.html completo y corregido (ya con groundMat definido):
+-->
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <title>CASTILLO DE LA SOBERANÍA OSCURA — Level 2 (5 Pisos)</title>
+  <style>
+    * { box-sizing: border-box; user-select: none; }
+    body {
+      margin: 0; overflow: hidden; background: #040408;
+      font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; color: #d8d4cf;
+    }
+    #overlay {
+      position: fixed; inset: 0;
+      background: radial-gradient(circle at center, rgba(48,10,24,0.9), rgba(4,4,8,0.98));
+      display: flex; flex-direction: column; align-items: center; justify-content: center;
+      z-index: 20; text-align: center; padding: 20px;
+    }
+    #overlay h1 {
+      font-size: 2.5rem; letter-spacing: 5px; color: #d94452;
+      text-transform: uppercase; margin: 0 0 10px 0;
+      text-shadow: 0 0 26px rgba(217, 68, 82, 0.65);
+    }
+    #overlay p { max-width: 760px; line-height: 1.55; color: #c4bdb6; margin-bottom: 22px; font-size: 0.96rem; }
+    #startBtn {
+      padding: 14px 36px; font-size: 1.08rem; letter-spacing: 3px;
+      background: #7b1824; color: #fff; border: 1px solid #d94452;
+      cursor: pointer; text-transform: uppercase; transition: 0.2s;
+    }
+    #startBtn:hover { background: #a82030; box-shadow: 0 0 20px rgba(217,68,82,0.65); }
+    #errorMsg { color: #ff8070; margin-top: 14px; font-size: 0.9rem; display: none; }
+    #imgFallback {
+      display: none; margin-top: 16px; padding: 10px 16px;
+      background: rgba(20, 12, 16, 0.85); border: 1px solid #6b3530;
+      font-size: 0.85rem; color: #f0b890; max-width: 540px; line-height: 1.5;
+    }
+
+    #hud { position: fixed; inset: 0; pointer-events: none; z-index: 10; display: none; }
+    #statusPanel {
+      position: absolute; top: 14px; left: 14px; width: 375px;
+      background: rgba(10, 10, 16, 0.88); border-left: 3px solid #d94452;
+      padding: 10px 14px; font-size: 0.82rem; line-height: 1.45;
+    }
+    #objective { color: #ffba75; font-weight: bold; letter-spacing: 0.3px; }
+    #floorTag { color: #9ad0ff; font-size: 0.8rem; font-weight: 600; }
+    #hiddenBadge {
+      display: none; margin-top: 4px; padding: 3px 8px;
+      background: rgba(20, 85, 95, 0.88); border: 1px solid #44eeff;
+      color: #aaf8ff; font-weight: bold; font-size: 0.76rem; letter-spacing: 1px;
+    }
+    #vigorRow { margin-top: 5px; display: flex; align-items: center; gap: 8px; font-size: 0.77rem; color: #9be8a8; }
+    #vigorBarBg { width: 135px; height: 7px; background: #1a1e24; border: 1px solid #323c42; }
+    #vigorBar { width: 55%; height: 100%; background: #4cd97b; transition: width 0.15s; }
+
+    #chatPanel {
+      position: absolute; top: 176px; left: 14px; bottom: 36px; width: 375px;
+      background: rgba(8, 9, 14, 0.86);
+      border-left: 3px solid #7d222e; border-right: 1px solid #26222b;
+      border-top: 1px solid #26222b; border-bottom: 1px solid #26222b;
+      display: flex; flex-direction: column; overflow: hidden;
+    }
+    #chatHeader {
+      padding: 7px 12px; font-size: 0.73rem; letter-spacing: 2px; font-weight: bold;
+      color: #e2747c; background: rgba(24, 10, 16, 0.92); border-bottom: 1px solid #381c24;
+    }
+    #chatMessages {
+      flex: 1; overflow-y: auto; padding: 10px 12px;
+      display: flex; flex-direction: column; gap: 8px;
+      scrollbar-width: thin; scrollbar-color: #5c2428 #0d0e14;
+    }
+    .chat-msg {
+      padding: 7px 10px; border-radius: 4px; font-size: 0.82rem; line-height: 1.4;
+      background: rgba(20, 22, 30, 0.78); border-left: 3px solid #555; word-wrap: break-word;
+    }
+    .chat-msg.inquisitor { border-left-color: #d94c45; background: rgba(34, 12, 16, 0.82); }
+    .chat-msg.guard { border-left-color: #ff3366; background: rgba(32, 10, 20, 0.82); }
+    .chat-msg.prisoner { border-left-color: #55aaff; background: rgba(12, 24, 38, 0.82); }
+    .chat-msg.player { border-left-color: #55e088; background: rgba(12, 30, 20, 0.82); }
+    .chat-msg.system { border-left-color: #ffba75; background: rgba(28, 22, 12, 0.82); }
+    .chat-sender { font-size: 0.72rem; font-weight: bold; letter-spacing: 1px; margin-bottom: 2px; }
+    .chat-msg.inquisitor .chat-sender, .chat-msg.guard .chat-sender { color: #ff7588; }
+    .chat-msg.prisoner .chat-sender { color: #7ec4ff; }
+    .chat-msg.player .chat-sender { color: #7ef2a6; }
+    .chat-msg.system .chat-sender { color: #ffba75; }
+    .chat-text { color: #ece6e2; }
+    #chatChoices {
+      display: none; padding: 9px 12px; background: rgba(28, 12, 16, 0.94);
+      border-top: 1px solid #5c2322; font-size: 0.8rem; color: #f5d2b8; line-height: 1.5;
+    }
+
+    #zoneBanner {
+      position: absolute; top: 18px; left: 50%; transform: translateX(-50%);
+      background: rgba(12, 16, 26, 0.92); border: 1px solid #44ccff;
+      color: #a8ebff; padding: 8px 20px; font-size: 0.92rem; letter-spacing: 1.5px;
+      text-transform: uppercase; display: none; text-align: center;
+    }
+    #radarWrap {
+      position: absolute; top: 16px; right: 18px;
+      display: flex; flex-direction: column; align-items: center; gap: 8px;
+    }
+    #radarCanvas {
+      border-radius: 50%; border: 2px solid #6b252e;
+      background: rgba(7, 9, 13, 0.88);
+      box-shadow: 0 0 20px rgba(0, 0, 0, 0.85), inset 0 0 16px rgba(217, 68, 82, 0.18);
+    }
+    #stealthWrap {
+      width: 220px; background: rgba(10, 10, 16, 0.86); padding: 8px 12px; border: 1px solid #302d34;
+    }
+    #stealthLabel { font-size: 0.72rem; letter-spacing: 2px; color: #aaa5a0; margin-bottom: 5px; }
+    #stealthBarBg { width: 100%; height: 8px; background: #1a181d; }
+    #stealthBar { width: 0%; height: 100%; background: #d63d35; transition: width 0.08s; }
+
+    #prompt {
+      position: absolute; top: 64%; left: 50%; transform: translateX(-50%);
+      background: rgba(12, 12, 18, 0.92); border: 1px solid #7a726a;
+      padding: 8px 16px; font-size: 0.94rem; letter-spacing: 0.8px;
+      display: none; color: #ffe2b8;
+    }
+    #flash {
+      position: fixed; inset: 0; background: #5a0000; opacity: 0;
+      pointer-events: none; z-index: 15; transition: opacity 0.4s;
+    }
+    #controlsHint {
+      position: absolute; bottom: 10px; left: 14px; font-size: 0.76rem; color: #8c8782;
+    }
+  </style>
+  <script src="https://cdn.jsdelivr.net/npm/three@0.147.0/build/three.min.js"></script>
+  <script>
+    if (typeof THREE === 'undefined') {
+      document.write('<script src="https://unpkg.com/three@0.147.0/build/three.min.js"><\/script>');
+    }
+  </script>
+</head>
+<body>
+
+<div id="overlay">
+  <h1>Castillo de la Soberanía Oscura</h1>
+  <p>
+    <b>NIVEL 2 — ARQUITECTURA DE 5 PISOS (2 Subterráneos + 3 Pisos Superiores + Mundo Abierto)</b><br><br>
+    Despiertas en lo más profundo del <b>Subterráneo 2 (Las Mazmorras del Abismo)</b>. Asciende por el <b>Laberinto de la Privación (Sub 1)</b>, la <b>Sala de los Espejos y Vínculos (Nivel 1)</b>, el <b>Pabellón de la Disciplina Estética (Nivel 2)</b> hasta el lujoso <b>Santuario de Cristal y Seda (Nivel 3)</b> con su TV LSD psicodélica y jacuzzi de mármol negro.<br>
+    Alimenta y rescata a los 9 prisioneros con sus llaves personales, consigue la Llave Maestra de la Soberana y escapa al mundo abierto.
+  </p>
+  <button id="startBtn">Entrar al Abismo (Subterráneo 2)</button>
+  <div id="errorMsg"></div>
+  <div id="imgFallback">
+    No se pudieron cargar automáticamente las imágenes de <b>IMAGENES/</b> (posible bloqueo <code>file://</code>).<br>
+    Usa un servidor local o selecciona <b>LI.jpg, 1.jpg, 2.jpg, 3.jpg</b> aquí:<br>
+    <input type="file" id="manualImgInput" accept="image/*" multiple style="margin-top:8px; color:#ddd;" />
+  </div>
+</div>
+
+<div id="flash"></div>
+
+<div id="hud">
+  <div id="statusPanel">
+    <div id="objective">OBJETIVO: Rompe tus cadenas debilitadas [E]</div>
+    <div id="floorTag">Nivel: Subterráneo 2 — Las Mazmorras del Abismo</div>
+    <div id="stance">Postura: Encadenado | Rescatados: 0 / 9</div>
+    <div id="inventory">Llaves: Ninguna | Raciones: 0</div>
+    <div id="hiddenBadge">OCULTO EN ESCONDITE — INDETECTABLE</div>
+    <div id="vigorRow">
+      <span>VIGOR / SED:</span>
+      <div id="vigorBarBg"><div id="vigorBar"></div></div>
+    </div>
+  </div>
+
+  <div id="chatPanel">
+    <div id="chatHeader">DIÁLOGOS DE LA SOBERANÍA OSCURA</div>
+    <div id="chatMessages"></div>
+    <div id="chatChoices"></div>
+  </div>
+
+  <div id="zoneBanner"></div>
+
+  <div id="radarWrap">
+    <canvas id="radarCanvas" width="220" height="220"></canvas>
+    <div id="stealthWrap">
+      <div id="stealthLabel">DETECCIÓN / ALERTA</div>
+      <div id="stealthBarBg"><div id="stealthBar"></div></div>
+    </div>
+  </div>
+
+  <div id="prompt"></div>
+  <div id="controlsHint">WASD: Mover | Shift+WASD: Correr | C: Agachar | E: Interactuar | 1-3: Responder | P: Pausa</div>
+</div>
+
+<script>
+(() => {
+  const errorMsgEl = document.getElementById('errorMsg');
+  if (typeof THREE === 'undefined') {
+    errorMsgEl.style.display = 'block';
+    errorMsgEl.textContent = 'Error: No se pudo cargar Three.js.';
+    return;
+  }
+
+  try {
+    // --- AUDIO PROCEDURAL ---
+    let audioCtx = null;
+    function initAudio() {
+      try {
+        if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        if (audioCtx.state === 'suspended') audioCtx.resume();
+      } catch (e) {}
+    }
+    function playTone(freq, dur, type = 'sine', vol = 0.12) {
+      if (!audioCtx) return;
+      try {
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        osc.type = type; osc.frequency.setValueAtTime(freq, audioCtx.currentTime);
+        gain.gain.setValueAtTime(vol, audioCtx.currentTime);
+        gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + dur);
+        osc.connect(gain); gain.connect(audioCtx.destination);
+        osc.start(); osc.stop(audioCtx.currentTime + dur);
+      } catch (e) {}
+    }
+    function playClank() { playTone(140, 0.25, 'sawtooth', 0.14); setTimeout(() => playTone(95, 0.3, 'triangle', 0.12), 40); }
+    function playAlarm() { playTone(340, 0.25, 'sawtooth', 0.14); setTimeout(() => playTone(260, 0.35, 'sawtooth', 0.14), 180); }
+
+    // --- ESCENA THREE.JS ---
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0x06070e);
+    scene.fog = new THREE.FogExp2(0x080911, 0.01);
+
+    const camera = new THREE.PerspectiveCamera(68, window.innerWidth / window.innerHeight, 0.1, 560);
+    const renderer = new THREE.WebGLRenderer({ antialias: true });
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    document.body.appendChild(renderer.domElement);
+
+    // --- CIELO NOCTURNO, ESTRELLAS Y LUNA DE SANGRE ---
+    const skyCanvas = document.createElement('canvas');
+    skyCanvas.width = 512; skyCanvas.height = 256;
+    const sctx = skyCanvas.getContext('2d');
+    const skyGrad = sctx.createLinearGradient(0, 0, 0, 256);
+    skyGrad.addColorStop(0.0, '#04050c'); skyGrad.addColorStop(0.45, '#0c0d1e');
+    skyGrad.addColorStop(0.72, '#240c1a'); skyGrad.addColorStop(1.0, '#09060b');
+    sctx.fillStyle = skyGrad; sctx.fillRect(0, 0, 512, 256);
+    for (let i = 0; i < 450; i++) {
+      sctx.fillStyle = `rgba(220,230,255,${0.25 + Math.random() * 0.75})`;
+      sctx.fillRect(Math.random() * 512, Math.random() * 170, Math.random() * 1.8, Math.random() * 1.8);
+    }
+    const skyDome = new THREE.Mesh(
+      new THREE.SphereGeometry(450, 24, 16),
+      new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(skyCanvas), side: THREE.BackSide, fog: false })
+    );
+    skyDome.position.set(0, 0, -140);
+    scene.add(skyDome);
+
+    const bloodMoon = new THREE.Mesh(new THREE.SphereGeometry(18, 20, 20), new THREE.MeshBasicMaterial({ color: 0xdd4433, fog: false }));
+    bloodMoon.position.set(-75, 165, -310); scene.add(bloodMoon);
+    const moonHalo = new THREE.Mesh(new THREE.SphereGeometry(29, 16, 16), new THREE.MeshBasicMaterial({ color: 0xaa2218, transparent: true, opacity: 0.2, fog: false, depthWrite: false }));
+    moonHalo.position.copy(bloodMoon.position); scene.add(moonHalo);
+
+    // --- MATERIALES TEMÁTICOS PARA LOS 5 NIVELES ---
+    const groundMat = new THREE.MeshStandardMaterial({ color: 0x15171e, roughness: 0.94, metalness: 0.12 });
+    const stairMat = new THREE.MeshStandardMaterial({ color: 0x2f2b29, roughness: 0.85, metalness: 0.2 });
+    const abyssRockMat = new THREE.MeshStandardMaterial({ color: 0x16171c, roughness: 0.96, metalness: 0.12 });
+    const stoneMat = new THREE.MeshStandardMaterial({ color: 0x262832, roughness: 0.88, metalness: 0.16 });
+    const coldTileMat = new THREE.MeshStandardMaterial({ color: 0x222630, roughness: 0.52, metalness: 0.3 });
+    const paddedLeatherMat = new THREE.MeshStandardMaterial({ color: 0x141216, roughness: 0.36, metalness: 0.25 });
+    const blackMarbleMat = new THREE.MeshStandardMaterial({ color: 0x0b0c10, roughness: 0.14, metalness: 0.45 });
+    const matteGoldRoofMat = new THREE.MeshStandardMaterial({ color: 0x0e0d12, roughness: 0.85, metalness: 0.2 });
+    const mirrorMat = new THREE.MeshStandardMaterial({ color: 0x99b8cc, roughness: 0.04, metalness: 0.98 });
+    const mahoganyMat = new THREE.MeshStandardMaterial({ color: 0x4a1a12, roughness: 0.42, metalness: 0.15 });
+    const velvetRedMat = new THREE.MeshStandardMaterial({ color: 0x820c18, roughness: 0.78, metalness: 0.1 });
+    const whiteSilkMat = new THREE.MeshStandardMaterial({ color: 0xeee9e4, roughness: 0.35, metalness: 0.1 });
+    const darkMetalMat = new THREE.MeshStandardMaterial({ color: 0x2a2e38, roughness: 0.35, metalness: 0.88 });
+    const rustyMetalMat = new THREE.MeshStandardMaterial({ color: 0x4b2f26, roughness: 0.65, metalness: 0.72 });
+    const stainlessMat = new THREE.MeshStandardMaterial({ color: 0xc2ccd8, roughness: 0.2, metalness: 0.96 });
+    const brassMat = new THREE.MeshStandardMaterial({ color: 0xc69845, roughness: 0.25, metalness: 0.94 });
+    const rubyMat = new THREE.MeshStandardMaterial({ color: 0xff1144, emissive: 0x880022, emissiveIntensity: 0.8, roughness: 0.12 });
+    const diamondMat = new THREE.MeshStandardMaterial({ color: 0xdcf4ff, emissive: 0x55aaff, emissiveIntensity: 0.7, roughness: 0.08 });
+    const latexMat = new THREE.MeshStandardMaterial({ color: 0x0a0a0e, roughness: 0.1, metalness: 0.44 });
+    const royalLatexMat = new THREE.MeshStandardMaterial({ color: 0x2a0824, roughness: 0.12, metalness: 0.48 });
+    const leatherMat = new THREE.MeshStandardMaterial({ color: 0x181113, roughness: 0.32, metalness: 0.22 });
+    const darkWoodMat = new THREE.MeshStandardMaterial({ color: 0x331d17, roughness: 0.82, metalness: 0.08 });
+    const crateWoodMat = new THREE.MeshStandardMaterial({ color: 0x5c3a22, roughness: 0.85 });
+    const crimsonMat = new THREE.MeshStandardMaterial({ color: 0x7a1218, roughness: 0.42, metalness: 0.3 });
+    const curtainMat = new THREE.MeshStandardMaterial({ color: 0x360b14, roughness: 0.85, side: THREE.DoubleSide });
+    const hideFloorMat = new THREE.MeshBasicMaterial({ color: 0x22aacc, transparent: true, opacity: 0.24 });
+    const woundMat = new THREE.MeshStandardMaterial({ color: 0x6b0c0c, roughness: 0.5, metalness: 0.1 });
+    const redHairMat = new THREE.MeshStandardMaterial({ color: 0xc21f19, roughness: 0.36, metalness: 0.18 });
+    const skinMat = new THREE.MeshStandardMaterial({ color: 0xc4a292, roughness: 0.65 });
+    const prisonerSkinMat = new THREE.MeshStandardMaterial({ color: 0x9c8276, roughness: 0.78 });
+    const gauntSkinMat = new THREE.MeshStandardMaterial({ color: 0x9e887e, roughness: 0.76 });
+    const ragMat = new THREE.MeshStandardMaterial({ color: 0x302c28, roughness: 0.95 });
+    const visorMat = new THREE.MeshStandardMaterial({ color: 0xff3b30, emissive: 0xff2211, emissiveIntensity: 2.2 });
+    const royalGlowMat = new THREE.MeshStandardMaterial({ color: 0xd944ff, emissive: 0xaa22dd, emissiveIntensity: 2.0 });
+    const tankWaterMat = new THREE.MeshStandardMaterial({ color: 0x154466, emissive: 0x0d3355, emissiveIntensity: 0.7, transparent: true, opacity: 0.75 });
+    const jacuzziWaterMat = new THREE.MeshStandardMaterial({ color: 0x22bbcc, emissive: 0x116688, emissiveIntensity: 0.75, transparent: true, opacity: 0.78 });
+    const stainedPurpleMat = new THREE.MeshBasicMaterial({ color: 0x8822aa, transparent: true, opacity: 0.55 });
+    const stainedRedMat = new THREE.MeshBasicMaterial({ color: 0xaa1133, transparent: true, opacity: 0.55 });
+    const beaconMat = new THREE.MeshBasicMaterial({ color: 0x44ccff, transparent: true, opacity: 0.38, side: THREE.DoubleSide, depthWrite: false });
+    const sanctuaryMat = new THREE.MeshStandardMaterial({ color: 0xffaa33, emissive: 0xff7711, emissiveIntensity: 1.7 });
+    const waterMat = new THREE.MeshStandardMaterial({ color: 0x33bbff, emissive: 0x1166aa, emissiveIntensity: 0.7, roughness: 0.15 });
+    const foodMat = new THREE.MeshStandardMaterial({ color: 0xc88844, emissive: 0x442208, emissiveIntensity: 0.4, roughness: 0.8 });
+
+    // --- TEXTURA ANIMADA DE LA "TV LSD" (Nivel 3) ---
+    const lsdCanvas = document.createElement('canvas');
+    lsdCanvas.width = 160; lsdCanvas.height = 90;
+    const lsdCtx = lsdCanvas.getContext('2d');
+    const lsdTex = new THREE.CanvasTexture(lsdCanvas);
+    const lsdMat = new THREE.MeshBasicMaterial({ map: lsdTex });
+
+    function updateLsdTV(t) {
+      lsdCtx.fillStyle = `hsl(${(t * 45) % 360}, 70%, 10%)`;
+      lsdCtx.fillRect(0, 0, 160, 90);
+      for (let i = 0; i < 14; i++) {
+        const hue = (t * 90 + i * 28) % 360;
+        const r = 8 + ((i * 9 + t * 28) % 85);
+        lsdCtx.strokeStyle = `hsla(${hue}, 100%, 60%, 0.75)`;
+        lsdCtx.lineWidth = 2.5;
+        lsdCtx.beginPath();
+        const cx = 80 + Math.sin(t * 1.3 + i) * 32;
+        const cy = 45 + Math.cos(t * 1.1 + i) * 18;
+        for (let k = 0; k <= 6; k++) {
+          const ang = (k / 6) * Math.PI * 2 + t * (i % 2 ? 1.2 : -1.2);
+          const px = cx + Math.cos(ang) * r;
+          const py = cy + Math.sin(ang) * r * 0.75;
+          if (k === 0) lsdCtx.moveTo(px, py); else lsdCtx.lineTo(px, py);
+        }
+        lsdCtx.stroke();
+      }
+      lsdTex.needsUpdate = true;
+    }
+
+    // --- LISTAS DEL MUNDO ---
+    const colliders = [];
+    const walkableSurfaces = [];
+    const stairZonesForRadar = [];
+    const occluders = [];
+    const swingingChains = [];
+    const smokeParticles = [];
+    const flameMeshes = [];
+    const sentinels = [];
+    const prisoners = [];
+    const keyPickups = [];
+    const supplyPickups = [];
+    const paintingEntries = [];
+    const hidingSpots = [];
+
+    function addBox(x, y, z, w, h, d, mat, solid = true, castShadow = false, kind = 'wall') {
+      const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
+      mesh.position.set(x, y, z);
+      mesh.castShadow = castShadow;
+      mesh.receiveShadow = true;
+      scene.add(mesh);
+      if (solid) {
+        const col = {
+          minX: x - w / 2, maxX: x + w / 2,
+          minZ: z - d / 2, maxZ: z + d / 2,
+          minY: y - h / 2, maxY: y + h / 2,
+          active: true, kind
+        };
+        colliders.push(col);
+        occluders.push(mesh);
+        mesh.userData.collider = col;
+      }
+      return mesh;
+    }
+
+    function addFloorSlab(minX, maxX, minZ, maxZ, topY, mat = stoneMat, thickness = 0.45) {
+      const w = maxX - minX, d = maxZ - minZ;
+      const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, thickness, d), mat);
+      mesh.position.set((minX + maxX) / 2, topY - thickness / 2, (minZ + maxZ) / 2);
+      mesh.receiveShadow = true;
+      scene.add(mesh);
+      walkableSurfaces.push({ minX, maxX, minZ, maxZ, getY: () => topY });
+    }
+
+    function addStaircaseZ(xMin, xMax, zStart, yStart, zEnd, yEnd, stepsCount = 16) {
+      const minZ = Math.min(zStart, zEnd), maxZ = Math.max(zStart, zEnd);
+      const widthX = xMax - xMin, cx = (xMin + xMax) / 2, stepD = (maxZ - minZ) / stepsCount;
+      for (let i = 0; i < stepsCount; i++) {
+        const t = (i + 0.5) / stepsCount;
+        const sz = zStart + (zEnd - zStart) * t;
+        const sy = yStart + (yEnd - yStart) * t;
+        const stepMesh = new THREE.Mesh(new THREE.BoxGeometry(widthX, 0.45, stepD + 0.1), stairMat);
+        stepMesh.position.set(cx, sy - 0.22, sz);
+        stepMesh.receiveShadow = true;
+        scene.add(stepMesh);
+      }
+      walkableSurfaces.push({
+        minX: xMin, maxX: xMax, minZ, maxZ,
+        getY: (_x, z) => yStart + (yEnd - yStart) * Math.max(0, Math.min(1, (z - zStart) / (zEnd - zStart)))
+      });
+      stairZonesForRadar.push({ minX: xMin, maxX: xMax, minZ, maxZ, yLow: Math.min(yStart, yEnd), yHigh: Math.max(yStart, yEnd) });
+    }
+
+    // --- ESCONDITES ---
+    function addHidingSpot(x, y, z, rotY = 0) {
+      const grp = new THREE.Group();
+      grp.position.set(x, y, z); grp.rotation.y = rotY;
+      const back = new THREE.Mesh(new THREE.BoxGeometry(1.9, 2.7, 0.12), darkWoodMat); back.position.set(0, 1.35, -0.9); grp.add(back);
+      const sideL = new THREE.Mesh(new THREE.BoxGeometry(0.12, 2.7, 1.85), darkWoodMat); sideL.position.set(-0.9, 1.35, 0); grp.add(sideL);
+      const sideR = sideL.clone(); sideR.position.x = 0.9; grp.add(sideR);
+      const roof = new THREE.Mesh(new THREE.BoxGeometry(2.05, 0.16, 2.0), darkMetalMat); roof.position.set(0, 2.72, 0); grp.add(roof);
+      const peak = new THREE.Mesh(new THREE.ConeGeometry(1.15, 0.75, 4), matteGoldRoofMat); peak.position.set(0, 3.15, 0); peak.rotation.y = Math.PI / 4; grp.add(peak);
+      const cL = new THREE.Mesh(new THREE.PlaneGeometry(0.55, 2.55), curtainMat); cL.position.set(-0.62, 1.32, 0.9); grp.add(cL);
+      const cR = cL.clone(); cR.position.x = 0.62; grp.add(cR);
+      const pad = new THREE.Mesh(new THREE.PlaneGeometry(1.5, 1.5), hideFloorMat); pad.rotation.x = -Math.PI / 2; pad.position.set(0, 0.03, 0); grp.add(pad);
+      scene.add(grp);
+      hidingSpots.push({ x, y, z, radius: 1.05, grp });
+    }
+
+    // --- CUADROS ---
+    function applyPaintingTexture(mat, tex) {
+      mat.color.setHex(0xffffff); mat.map = tex;
+      mat.emissive = new THREE.Color(0xffffff); mat.emissiveMap = tex; mat.emissiveIntensity = 0.42;
+      mat.needsUpdate = true;
+    }
+    function addFramedPainting(x, y, z, w, h, rotY, fileName) {
+      const grp = new THREE.Group(); grp.position.set(x, y, z); grp.rotation.y = rotY;
+      const ft = 0.16, fd = 0.15;
+      const tB = new THREE.Mesh(new THREE.BoxGeometry(w + ft * 2, ft, fd), brassMat); tB.position.y = h / 2 + ft / 2; grp.add(tB);
+      const bB = tB.clone(); bB.position.y = -h / 2 - ft / 2; grp.add(bB);
+      const lB = new THREE.Mesh(new THREE.BoxGeometry(ft, h, fd), brassMat); lB.position.x = -w / 2 - ft / 2; grp.add(lB);
+      const rB = lB.clone(); rB.position.x = w / 2 + ft / 2; grp.add(rB);
+      const back = new THREE.Mesh(new THREE.BoxGeometry(w + 0.04, h + 0.04, 0.06), darkWoodMat); back.position.z = -0.03; grp.add(back);
+
+      const canvasMat = new THREE.MeshStandardMaterial({ color: 0x2c1216, roughness: 0.45, metalness: 0.05 });
+      paintingEntries.push({ mat: canvasMat, fileName: fileName.toLowerCase() });
+      const loader = new THREE.TextureLoader();
+      loader.load(`IMAGENES/${fileName}`, (t) => applyPaintingTexture(canvasMat, t), undefined, () => {
+        loader.load(`/IMAGENES/${fileName}`, (t2) => applyPaintingTexture(canvasMat, t2), undefined, () => {
+          document.getElementById('imgFallback').style.display = 'block';
+        });
+      });
+      const art = new THREE.Mesh(new THREE.PlaneGeometry(w, h), canvasMat); art.position.z = 0.025; grp.add(art);
+      scene.add(grp);
+    }
+
+    document.getElementById('manualImgInput').addEventListener('change', (e) => {
+      const files = Array.from(e.target.files || []);
+      if (!files.length) return;
+      files.forEach((file) => {
+        const reader = new FileReader();
+        reader.onload = (ev) => {
+          new THREE.TextureLoader().load(ev.target.result, (tex) => {
+            const fname = file.name.toLowerCase();
+            let matched = false;
+            paintingEntries.forEach((entry) => {
+              if (entry.fileName === fname) { applyPaintingTexture(entry.mat, tex); matched = true; }
+            });
+            if (!matched && files.length === 1) paintingEntries.forEach((entry) => applyPaintingTexture(entry.mat, tex));
+          });
+        };
+        reader.readAsDataURL(file);
+      });
+      document.getElementById('imgFallback').style.display = 'none';
+    });
+
+    // --- FUEGO, ANTORCHAS, CADENAS Y ARQUITECTURA ---
+    function addChain(x, topY, z, links = 10) {
+      const pivot = new THREE.Group(); pivot.position.set(x, topY, z);
+      for (let i = 0; i < links; i++) {
+        const link = new THREE.Mesh(new THREE.TorusGeometry(0.11, 0.032, 6, 12), rustyMetalMat);
+        link.position.y = -i * 0.17; link.rotation.y = (i % 2) * (Math.PI / 2); pivot.add(link);
+      }
+      pivot.userData.phase = Math.random() * Math.PI * 2; pivot.userData.speed = 0.8 + Math.random() * 0.7;
+      scene.add(pivot); swingingChains.push(pivot);
+    }
+
+    function addFireAndSmoke(x, y, z, scale = 1.0, smokeCount = 4) {
+      const fg = new THREE.Group(); fg.position.set(x, y, z);
+      const oF = new THREE.Mesh(new THREE.ConeGeometry(0.3 * scale, 0.95 * scale, 7), new THREE.MeshBasicMaterial({ color: 0xff4400, transparent: true, opacity: 0.86 }));
+      oF.position.y = 0.45 * scale; fg.add(oF);
+      const mF = new THREE.Mesh(new THREE.ConeGeometry(0.2 * scale, 0.68 * scale, 7), new THREE.MeshBasicMaterial({ color: 0xff9922 }));
+      mF.position.y = 0.34 * scale; fg.add(mF);
+      const halo = new THREE.Mesh(new THREE.SphereGeometry(0.95 * scale, 8, 8), new THREE.MeshBasicMaterial({ color: 0xff6611, transparent: true, opacity: 0.18, depthWrite: false }));
+      halo.position.y = 0.4 * scale; fg.add(halo);
+      scene.add(fg);
+      flameMeshes.push({ group: fg, phase: Math.random() * 6 });
+
+      for (let i = 0; i < smokeCount; i++) {
+        const p = new THREE.Mesh(new THREE.SphereGeometry((0.32 + Math.random() * 0.24) * scale, 6, 6), new THREE.MeshBasicMaterial({ color: 0x262830, transparent: true, opacity: 0.24, depthWrite: false }));
+        p.userData = { ox: x, oy: y + 0.55 * scale, oz: z, life: Math.random(), driftX: (Math.random() - 0.5) * 0.5, driftZ: (Math.random() - 0.5) * 0.5, scale };
+        scene.add(p); smokeParticles.push(p);
+      }
+    }
+
+    function addBrazier(x, y, z, scale = 1.0) {
+      const bowl = new THREE.Mesh(new THREE.CylinderGeometry(0.56 * scale, 0.3 * scale, 0.44 * scale, 10), darkMetalMat);
+      bowl.position.set(x, y + 0.6 * scale, z); scene.add(bowl);
+      const stand = new THREE.Mesh(new THREE.CylinderGeometry(0.14 * scale, 0.26 * scale, 0.64 * scale, 8), darkMetalMat);
+      stand.position.set(x, y + 0.32 * scale, z); scene.add(stand);
+      addFireAndSmoke(x, y + 0.76 * scale, z, scale, 5);
+    }
+
+    function addWallTorch(x, y, z, ox = 0, oz = 0) {
+      const br = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.035, 0.65, 6), darkWoodMat);
+      br.position.set(x + ox * 0.12, y, z + oz * 0.12);
+      br.rotation.z = -ox * 0.45; br.rotation.x = oz * 0.45; scene.add(br);
+      addFireAndSmoke(x + ox * 0.24, y + 0.3, z + oz * 0.24, 0.62, 2);
+    }
+
+    function addStandingTorch(x, y, z, scale = 1.0) {
+      const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.11, 2.4 * scale, 7), darkMetalMat);
+      pole.position.set(x, y + 1.2 * scale, z); scene.add(pole);
+      addFireAndSmoke(x, y + 2.45 * scale, z, 0.85 * scale, 3);
+    }
+
+    function addChandelier(x, topY, z, goldTrim = false) {
+      const chain = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, 1.8, 6), darkMetalMat);
+      chain.position.set(x, topY - 0.9, z); scene.add(chain);
+      const ring = new THREE.Mesh(new THREE.TorusGeometry(1.3, 0.075, 6, 16), goldTrim ? brassMat : darkMetalMat);
+      ring.rotation.x = Math.PI / 2; ring.position.set(x, topY - 1.8, z); scene.add(ring);
+      for (let i = 0; i < 6; i++) {
+        const a = (i / 6) * Math.PI * 2;
+        addFireAndSmoke(x + Math.cos(a) * 1.3, topY - 1.75, z + Math.sin(a) * 1.3, 0.4, 2);
+      }
+    }
+
+    function addGothicArchRib(z, halfSpan, wallTopY, peakY, centerX = 0, ribMat = stoneMat) {
+      const dx = halfSpan, dy = peakY - wallTopY, len = Math.hypot(dx, dy), ang = Math.atan2(dy, dx);
+      const rL = new THREE.Mesh(new THREE.BoxGeometry(len + 0.5, 0.55, 0.7), ribMat);
+      rL.position.set(centerX - halfSpan / 2, wallTopY + dy / 2, z); rL.rotation.z = ang; scene.add(rL);
+      const rR = new THREE.Mesh(new THREE.BoxGeometry(len + 0.5, 0.55, 0.7), ribMat);
+      rR.position.set(centerX + halfSpan / 2, wallTopY + dy / 2, z); rR.rotation.z = -ang; scene.add(rR);
+    }
+
+    function addGothicVaultRoof(zStart, zEnd, halfSpan, wallTopY, peakY, centerX = 0, rMat = matteGoldRoofMat) {
+      const len = Math.abs(zEnd - zStart), zMid = (zStart + zEnd) / 2, dy = peakY - wallTopY;
+      const sLen = Math.hypot(halfSpan, dy), ang = Math.atan2(dy, halfSpan);
+      const rL = new THREE.Mesh(new THREE.BoxGeometry(sLen + 0.6, 0.45, len + 0.5), rMat);
+      rL.position.set(centerX - halfSpan / 2, wallTopY + dy / 2 + 0.35, zMid); rL.rotation.z = ang; scene.add(rL);
+      const rR = new THREE.Mesh(new THREE.BoxGeometry(sLen + 0.6, 0.45, len + 0.5), rMat);
+      rR.position.set(centerX + halfSpan / 2, wallTopY + dy / 2 + 0.35, zMid); rR.rotation.z = -ang; scene.add(rR);
+    }
+
+    function addCastleTower(x, z, radius = 4.2, height = 28) {
+      const body = new THREE.Mesh(new THREE.CylinderGeometry(radius, radius * 1.08, height, 10), stoneMat);
+      body.position.set(x, height / 2, z); scene.add(body);
+      colliders.push({ minX: x - radius, maxX: x + radius, minZ: z - radius, maxZ: z + radius, minY: 0, maxY: height, active: true, kind: 'wall' });
+      const spire = new THREE.Mesh(new THREE.ConeGeometry(radius * 1.1, 10.5, 10), matteGoldRoofMat);
+      spire.position.set(x, height + 5.2, z); scene.add(spire);
+      const ring = new THREE.Mesh(new THREE.TorusGeometry(radius * 1.06, 0.18, 6, 16), visorMat);
+      ring.position.set(x, height - 1.2, z); ring.rotation.x = Math.PI / 2; scene.add(ring);
+    }
+
+    // --- APARATOS DE CASTIGO Y MOBILIARIO ---
+    function addStAndrewsCross(x, y, z, rotY = 0) {
+      const grp = new THREE.Group(); grp.position.set(x, y, z); grp.rotation.y = rotY;
+      const base = new THREE.Mesh(new THREE.BoxGeometry(1.85, 0.18, 0.9), darkMetalMat); base.position.y = 0.09; grp.add(base);
+      const b1 = new THREE.Mesh(new THREE.BoxGeometry(0.18, 2.75, 0.16), darkWoodMat); b1.position.y = 1.42; b1.rotation.z = 0.52; grp.add(b1);
+      const b2 = b1.clone(); b2.rotation.z = -0.52; grp.add(b2);
+      scene.add(grp);
+      colliders.push({ minX: x - 0.85, maxX: x + 0.85, minZ: z - 0.6, maxZ: z + 0.6, minY: y, maxY: y + 2.6, active: true, kind: 'prop' });
+    }
+
+    function addPillory(x, y, z, rotY = 0, modernVelvet = false) {
+      const grp = new THREE.Group(); grp.position.set(x, y, z); grp.rotation.y = rotY;
+      const postMat = modernVelvet ? mahoganyMat : darkMetalMat;
+      const pL = new THREE.Mesh(new THREE.BoxGeometry(0.16, 1.85, 0.16), postMat); pL.position.set(-0.7, 0.92, 0); grp.add(pL);
+      const pR = pL.clone(); pR.position.x = 0.7; grp.add(pR);
+      const board = new THREE.Mesh(new THREE.BoxGeometry(1.55, 0.55, 0.14), modernVelvet ? velvetRedMat : darkWoodMat);
+      board.position.set(0, 1.38, 0); grp.add(board);
+      scene.add(grp);
+      const col = { minX: x - 0.8, maxX: x + 0.8, minZ: z - 0.35, maxZ: z + 0.35, minY: y, maxY: y + 2.0, active: true, kind: 'prop' };
+      colliders.push(col);
+      return { grp, col };
+    }
+
+    function addFloorCage(x, y, z, small = false) {
+      const s = small ? 1.4 : 1.75;
+      const h = small ? 1.45 : 2.1;
+      const cage = new THREE.Mesh(new THREE.BoxGeometry(s, h, s), new THREE.MeshStandardMaterial({ color: 0x2d3038, wireframe: true }));
+      cage.position.set(x, y + h / 2, z); scene.add(cage);
+      const col = { minX: x - s / 2, maxX: x + s / 2, minZ: z - s / 2, maxZ: z + s / 2, minY: y, maxY: y + h, active: true, kind: 'prop' };
+      colliders.push(col);
+      return { cage, col };
+    }
+
+    function addSensoryTank(x, y, z) {
+      const outer = addBox(x, y + 0.65, z, 2.6, 1.3, 1.5, blackMarbleMat, true, false, 'prop');
+      const water = new THREE.Mesh(new THREE.PlaneGeometry(2.2, 1.15), tankWaterMat);
+      water.rotation.x = -Math.PI / 2; water.position.set(x, y + 1.31, z); scene.add(water);
+      return outer;
+    }
+
+    function addMirrorPanel(x, y, z, w, h, rotY = 0) {
+      const grp = new THREE.Group(); grp.position.set(x, y, z); grp.rotation.y = rotY;
+      const frame = new THREE.Mesh(new THREE.BoxGeometry(w + 0.2, h + 0.2, 0.08), brassMat); grp.add(frame);
+      const glass = new THREE.Mesh(new THREE.PlaneGeometry(w, h), mirrorMat); glass.position.z = 0.05; grp.add(glass);
+      scene.add(grp);
+    }
+
+    // --- LLAVES Y PRISIONEROS ---
+    function createKeyObject(id, x, y, z, colorHex, label, startsEnabled = true, ownerPrisonerId = null) {
+      const grp = new THREE.Group(); grp.position.set(x, y, z);
+      const mat = new THREE.MeshStandardMaterial({ color: colorHex, emissive: colorHex, emissiveIntensity: 1.05, metalness: 0.9, roughness: 0.18 });
+      const bow = new THREE.Mesh(new THREE.TorusGeometry(0.16, 0.04, 8, 14), mat); bow.position.y = 0.22; grp.add(bow);
+      const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, 0.45, 8), mat); shaft.position.y = -0.05; grp.add(shaft);
+      const teeth = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.1, 0.04), mat); teeth.position.set(0.06, -0.2, 0); grp.add(teeth);
+      const haloRing = new THREE.Mesh(new THREE.TorusGeometry(0.28, 0.018, 6, 16), new THREE.MeshBasicMaterial({ color: colorHex, transparent: true, opacity: 0.55 }));
+      haloRing.rotation.x = Math.PI / 2; haloRing.position.y = -0.28; grp.add(haloRing);
+      grp.visible = startsEnabled;
+      scene.add(grp);
+      const obj = { id, mesh: grp, x, y, z, label, collected: false, enabled: startsEnabled, ownerPrisonerId };
+      keyPickups.push(obj);
+      return obj;
+    }
+
+    function addInteractivePrisoner(cfg) {
+      const { id, name, x, y, z, rotY = 0, pose = 'kneeling', prisonBox = null, keySpec, cryText, fedText, freedText, whipperRef = null } = cfg;
+      const keyObj = createKeyObject(keySpec.id, keySpec.x, keySpec.y, keySpec.z, keySpec.color || 0x44eeff, keySpec.label, false, id);
+
+      if (pose === 'upsideDown') {
+        const frame = new THREE.Group(); frame.position.set(x, y, z); frame.rotation.y = rotY;
+        const pL = new THREE.Mesh(new THREE.BoxGeometry(0.14, 3.6, 0.14), darkMetalMat); pL.position.set(-0.85, 1.8, 0); frame.add(pL);
+        const pR = pL.clone(); pR.position.x = 0.85; frame.add(pR);
+        const bar = new THREE.Mesh(new THREE.BoxGeometry(1.9, 0.16, 0.16), darkMetalMat); bar.position.set(0, 3.6, 0); frame.add(bar);
+        const hangPivot = new THREE.Group(); hangPivot.position.set(0, 3.55, 0);
+        for (let i = 0; i < 6; i++) {
+          const link = new THREE.Mesh(new THREE.TorusGeometry(0.08, 0.024, 6, 10), rustyMetalMat);
+          link.position.y = -0.14 - i * 0.13; link.rotation.y = (i % 2) * (Math.PI / 2); hangPivot.add(link);
+        }
+        const body = new THREE.Group(); body.position.set(0, -0.95, 0); body.rotation.z = Math.PI;
+        const legL = new THREE.Mesh(new THREE.CylinderGeometry(0.065, 0.08, 0.85, 7), ragMat); legL.position.set(-0.11, 0.48, 0); body.add(legL);
+        const legR = legL.clone(); legR.position.x = 0.11; body.add(legR);
+        const torso = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.14, 0.72, 8), gauntSkinMat); torso.position.y = 1.24; body.add(torso);
+        for (let w = 0; w < 3; w++) {
+          const scar = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.025, 0.34), woundMat);
+          scar.position.set(0, 1.1 + w * 0.15, 0); scar.rotation.z = 0.25; body.add(scar);
+        }
+        const head = new THREE.Mesh(new THREE.SphereGeometry(0.15, 8, 8), gauntSkinMat); head.position.y = 1.74; body.add(head);
+        for (const ax of [-0.22, 0.22]) {
+          const arm = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.038, 0.7, 6), gauntSkinMat);
+          arm.position.set(ax, 1.82, 0); arm.rotation.z = ax < 0 ? -0.12 : 0.12; body.add(arm);
+        }
+        hangPivot.add(body); frame.add(hangPivot); scene.add(frame);
+        const frameCol = { minX: x - 0.9, maxX: x + 0.9, minZ: z - 0.4, maxZ: z + 0.4, minY: y, maxY: y + 3.6, active: true, kind: 'prop' };
+        colliders.push(frameCol);
+        const pObj = { id, name, mesh: body, hangPivot, frameCol, legL, legR, x, y, z, pose, state: 'NEED_FOOD', hasKey: false, keyObj, cryText, fedText, freedText, keyHint: keySpec.hint, prisonBox, whipperRef, phase: Math.random() * 6, lastCry: 0, runOut: false };
+        prisoners.push(pObj); return pObj;
+      }
+
+      const grp = new THREE.Group(); grp.position.set(x, y, z); grp.rotation.y = rotY;
+      const legL = new THREE.Mesh(new THREE.CylinderGeometry(0.075, 0.06, 0.85, 7), ragMat); legL.position.set(-0.11, 0.42, 0); grp.add(legL);
+      const legR = legL.clone(); legR.position.x = 0.11; grp.add(legR);
+      const torso = new THREE.Mesh(new THREE.CylinderGeometry(0.19, 0.15, 0.72, 8), prisonerSkinMat); torso.position.y = 1.18; grp.add(torso);
+      for (let s = 0; s < 3; s++) {
+        const scar = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.025, 0.32), woundMat);
+        scar.position.set(0, 1.05 + s * 0.14, 0); scar.rotation.z = s % 2 ? 0.3 : -0.3; grp.add(scar);
+      }
+      const collar = new THREE.Mesh(new THREE.TorusGeometry(0.095, 0.024, 6, 10), darkMetalMat); collar.rotation.x = Math.PI / 2; collar.position.y = 1.56; grp.add(collar);
+      const head = new THREE.Mesh(new THREE.SphereGeometry(0.155, 8, 8), prisonerSkinMat); head.position.y = 1.72; grp.add(head);
+
+      const armSpread = pose === 'cross' ? 0.85 : (pose === 'statue' ? 1.45 : 0.35);
+      const armAngle = pose === 'cross' ? 0.65 : (pose === 'pillory' ? 1.45 : (pose === 'statue' ? 1.4 : 0.15));
+      const armL = new THREE.Mesh(new THREE.CylinderGeometry(0.048, 0.04, 0.68, 6), prisonerSkinMat);
+      armL.position.set(-0.26 - (pose === 'cross' || pose === 'statue' ? 0.18 : 0), pose === 'cross' ? 1.62 : (pose === 'statue' ? 1.45 : 1.25), pose === 'pillory' || pose === 'statue' ? 0.28 : 0);
+      armL.rotation.z = armSpread; armL.rotation.x = -armAngle; grp.add(armL);
+      const armR = armL.clone(); armR.position.x = -armL.position.x; armR.rotation.z = -armSpread; grp.add(armR);
+
+      if (pose === 'statue') {
+        const tray = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.28, 0.04, 12), stainlessMat);
+        tray.position.set(0, 1.45, 0.56); grp.add(tray);
+      }
+      if (pose === 'kneeling') {
+        torso.position.y = 0.85; head.position.y = 1.38; collar.position.y = 1.22;
+        armL.position.y = 0.92; armR.position.y = 0.92;
+      }
+
+      scene.add(grp);
+      const pObj = { id, name, mesh: grp, torso, head, collar, armL, armR, legL, legR, x, y, z, pose, state: 'NEED_FOOD', hasKey: false, keyObj, cryText, fedText, freedText, keyHint: keySpec.hint, prisonBox, whipperRef, phase: Math.random() * 6, lastCry: 0, runOut: false };
+      prisoners.push(pObj); return pObj;
+    }
+
+    // --- PROTAGONISTA EN 3ª PERSONA ---
+    function createProtagonistMesh() {
+      const grp = new THREE.Group();
+      function makeThinLeg(xOff) {
+        const legPiv = new THREE.Group(); legPiv.position.set(xOff, 0.92, 0);
+        const pants = new THREE.Mesh(new THREE.CylinderGeometry(0.082, 0.068, 0.38, 8), ragMat); pants.position.y = -0.19; legPiv.add(pants);
+        const calf = new THREE.Mesh(new THREE.CylinderGeometry(0.052, 0.042, 0.44, 8), gauntSkinMat); calf.position.y = -0.58; legPiv.add(calf);
+        const foot = new THREE.Mesh(new THREE.BoxGeometry(0.085, 0.055, 0.2), gauntSkinMat); foot.position.set(0, -0.88, -0.04); legPiv.add(foot);
+        const ankleCuff = new THREE.Mesh(new THREE.TorusGeometry(0.056, 0.017, 6, 10), darkMetalMat); ankleCuff.rotation.x = Math.PI / 2; ankleCuff.position.y = -0.78; legPiv.add(ankleCuff);
+        return legPiv;
+      }
+      const legL = makeThinLeg(-0.11), legR = makeThinLeg(0.11); grp.add(legL); grp.add(legR);
+      const ankleChain = new THREE.Mesh(new THREE.CylinderGeometry(0.014, 0.014, 0.24, 6), rustyMetalMat);
+      ankleChain.rotation.z = Math.PI / 2; ankleChain.position.set(0, 0.14, 0); grp.add(ankleChain);
+
+      const bodyPivot = new THREE.Group(); grp.add(bodyPivot);
+      const pelvis = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.17, 0.22, 8), ragMat); pelvis.position.y = 0.96; bodyPivot.add(pelvis);
+      const waist = new THREE.Mesh(new THREE.CylinderGeometry(0.145, 0.13, 0.28, 8), gauntSkinMat); waist.position.y = 1.18; bodyPivot.add(waist);
+      const chest = new THREE.Mesh(new THREE.CylinderGeometry(0.195, 0.145, 0.34, 8), gauntSkinMat); chest.position.y = 1.46; bodyPivot.add(chest);
+      for (let r = 0; r < 3; r++) {
+        const rib = new THREE.Mesh(new THREE.TorusGeometry(0.155 - r * 0.008, 0.012, 5, 10), gauntSkinMat);
+        rib.rotation.x = Math.PI / 2; rib.position.set(0, 1.38 - r * 0.08, 0.01); bodyPivot.add(rib);
+      }
+      for (const [sx, sy, sz, sw, rot] of [[0.02, 1.48, 0.175, 0.26, 0.55], [-0.03, 1.38, 0.165, 0.24, -0.48], [0.04, 1.28, 0.145, 0.22, 0.38], [-0.02, 1.18, 0.14, 0.2, -0.35], [0.01, 1.54, 0.18, 0.22, -0.62]]) {
+        const w = new THREE.Mesh(new THREE.BoxGeometry(sw, 0.024, 0.025), woundMat); w.position.set(sx, sy, sz); w.rotation.z = rot; bodyPivot.add(w);
+      }
+      const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.065, 0.075, 0.14, 8), gauntSkinMat); neck.position.y = 1.68; bodyPivot.add(neck);
+      const neckCollar = new THREE.Mesh(new THREE.TorusGeometry(0.086, 0.024, 6, 12), darkMetalMat); neckCollar.rotation.x = Math.PI / 2; neckCollar.position.y = 1.67; bodyPivot.add(neckCollar);
+      const neckChainGroup = new THREE.Group(); neckChainGroup.position.set(0, 1.65, 0.09);
+      for (let c = 0; c < 5; c++) {
+        const link = new THREE.Mesh(new THREE.TorusGeometry(0.034, 0.012, 5, 8), rustyMetalMat);
+        link.position.set(0, -0.05 - c * 0.058, 0.05 + c * 0.01); link.rotation.y = (c % 2) * (Math.PI / 2); neckChainGroup.add(link);
+      }
+      bodyPivot.add(neckChainGroup);
+      const head = new THREE.Mesh(new THREE.SphereGeometry(0.155, 10, 10), gauntSkinMat); head.position.y = 1.84; head.scale.set(0.92, 1.05, 0.98); bodyPivot.add(head);
+
+      function makeThinArm(xOff) {
+        const aP = new THREE.Group(); aP.position.set(xOff, 1.56, 0);
+        const arm = new THREE.Mesh(new THREE.CylinderGeometry(0.044, 0.035, 0.62, 7), gauntSkinMat); arm.position.y = -0.3; aP.add(arm);
+        const cuff = new THREE.Mesh(new THREE.TorusGeometry(0.046, 0.016, 6, 10), darkMetalMat); cuff.rotation.x = Math.PI / 2; cuff.position.y = -0.56; aP.add(cuff);
+        return aP;
+      }
+      const armL = makeThinArm(-0.23), armR = makeThinArm(0.23); bodyPivot.add(armL); bodyPivot.add(armR);
+      grp.userData.rig = { legL, legR, armL, armR, bodyPivot, neckChainGroup, ankleChain };
+      return grp;
+    }
+
+    const playerMesh = createProtagonistMesh();
+    scene.add(playerMesh);
+
+    // --- ILUMINACIÓN PARA LOS 5 NIVELES ---
+    scene.add(new THREE.HemisphereLight(0x64749c, 0x361a20, 1.38));
+    const moonLight = new THREE.DirectionalLight(0x88aadd, 1.05);
+    moonLight.position.set(-70, 140, -100);
+    scene.add(moonLight);
+
+    const sub2Light = new THREE.PointLight(0xd93322, 2.8, 52); sub2Light.position.set(0, -7.5, -14); scene.add(sub2Light);
+    const sub1Light = new THREE.PointLight(0x4488cc, 2.8, 52); sub1Light.position.set(0, -1.5, -14); scene.add(sub1Light);
+    const lvl1Light = new THREE.PointLight(0xff4433, 2.9, 54); lvl1Light.position.set(0, 4.5, -14); scene.add(lvl1Light);
+    const lvl2Light = new THREE.PointLight(0xffaa55, 3.0, 56); lvl2Light.position.set(0, 10.5, -14); scene.add(lvl2Light);
+    const lvl3Light = new THREE.PointLight(0xcc44ff, 3.4, 58); lvl3Light.position.set(0, 17.0, -14); scene.add(lvl3Light);
+    const yardLight = new THREE.PointLight(0x44ccff, 4.0, 65); yardLight.position.set(28, 5.0, -162); scene.add(yardLight);
+
+    // --- TERRENO EXTERIOR ALREDEDOR DEL CASTILLO ---
+    addFloorSlab(-360, 360, -400, -38, 0, groundMat);
+    addFloorSlab(-360, 360, 10, 120, 0, groundMat);
+    addFloorSlab(-360, -34, -38, 10, 0, groundMat);
+    addFloorSlab(34, 360, -38, 10, 0, groundMat);
+
+    // --- HUECOS DE ESCALERAS COMUNES ---
+    addBox(34, 3, -16, 0.8, 30, 25, stoneMat);
+    addBox(29, 3, -4, 10.5, 30, 0.8, stoneMat);
+    addBox(29, 3, -28, 10.5, 30, 0.8, stoneMat);
+
+    addBox(-34, 3, -16, 0.8, 30, 25, stoneMat);
+    addBox(-29, 3, -4, 10.5, 30, 0.8, stoneMat);
+    addBox(-29, 3, -28, 10.5, 30, 0.8, stoneMat);
+
+    function buildFloorSideWalls(yFloor, eastBottomOpen, eastTopOpen, westBottomOpen, westTopOpen) {
+      const yMid = yFloor + 3.0;
+      addBox(24, yMid, 3, 0.8, 6, 14, stoneMat);
+      if (!eastBottomOpen) addBox(24, yMid, -7, 0.8, 6, 6, stoneMat); else addBox(24, yFloor + 5.2, -7, 0.8, 1.6, 6.2, stoneMat, false);
+      addBox(24, yMid, -17, 0.8, 6, 14, stoneMat);
+      if (!eastTopOpen) addBox(24, yMid, -26, 0.8, 6, 4, stoneMat); else addBox(24, yFloor + 5.2, -26, 0.8, 1.6, 4.2, stoneMat, false);
+      addBox(24, yMid, -33, 0.8, 6, 10, stoneMat);
+
+      addBox(-24, yMid, 3, 0.8, 6, 14, stoneMat);
+      if (!westBottomOpen) addBox(-24, yMid, -7, 0.8, 6, 6, stoneMat); else addBox(-24, yFloor + 5.2, -7, 0.8, 1.6, 6.2, stoneMat, false);
+      addBox(-24, yMid, -17, 0.8, 6, 14, stoneMat);
+      if (!westTopOpen) addBox(-24, yMid, -26, 0.8, 6, 4, stoneMat); else addBox(-24, yFloor + 5.2, -26, 0.8, 1.6, 4.2, stoneMat, false);
+      addBox(-24, yMid, -33, 0.8, 6, 10, stoneMat);
+
+      addBox(0, yMid, 10, 48.8, 6, 0.8, stoneMat);
+    }
+
+    function addSideDoor(x, y, z, mat) {
+      const grp = new THREE.Group(); grp.position.set(x, y, z);
+      const panel = new THREE.Mesh(new THREE.BoxGeometry(0.35, 4.4, 5.8), mat);
+      panel.position.y = 2.2; grp.add(panel); scene.add(grp);
+      const col = { minX: x - 0.4, maxX: x + 0.4, minZ: z - 3.0, maxZ: z + 3.0, minY: y, maxY: y + 5.5, active: true, kind: 'gate' };
+      colliders.push(col);
+      return { grp, col, opened: false };
+    }
+
+    // =========================================================================
+    // SUBTERRÁNEO 2 (y = -12) — LAS MAZMORRAS DEL ABISMO
+    // =========================================================================
+    addFloorSlab(-24, 24, -38, -18, -12, abyssRockMat);
+    addFloorSlab(-24, 24, -8, 10, -12, abyssRockMat);
+    addFloorSlab(-24, -5, -18, -8, -12, abyssRockMat);
+    addFloorSlab(5, 24, -18, -8, -12, abyssRockMat);
+
+    const pitBottom = new THREE.Mesh(new THREE.PlaneGeometry(10, 10), new THREE.MeshBasicMaterial({ color: 0x020205 }));
+    pitBottom.rotation.x = -Math.PI / 2; pitBottom.position.set(0, -16, -13); scene.add(pitBottom);
+    addBox(0, -11.4, -18, 10.4, 1.2, 0.4, darkMetalMat);
+    addBox(0, -11.4, -8, 10.4, 1.2, 0.4, darkMetalMat);
+    addBox(-5, -11.4, -13, 0.4, 1.2, 10.4, darkMetalMat);
+    addBox(5, -11.4, -13, 0.4, 1.2, 10.4, darkMetalMat);
+
+    buildFloorSideWalls(-12, true, false, false, false);
+    addBox(0, -9, -38, 48.8, 6, 0.8, abyssRockMat);
+    for (const az of [-30, -20, -10, 0]) addGothicArchRib(az, 24, -7.8, -6.4, 0, abyssRockMat);
+
+    addBox(-4, -9, 5, 0.5, 6, 9.5, abyssRockMat);
+    addBox(4, -9, 5, 0.5, 6, 9.5, abyssRockMat);
+    addBox(-2.6, -9, 0, 2.8, 6, 0.4, abyssRockMat);
+    addBox(2.6, -9, 0, 2.8, 6, 0.4, abyssRockMat);
+    addBox(0, -6.9, 0, 2.5, 1.8, 0.4, abyssRockMat, false);
+
+    const cellGate = new THREE.Group();
+    for (let gx = -1.0; gx <= 1.0; gx += 0.4) {
+      const b = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.055, 4.2, 8), darkMetalMat); b.position.set(gx, 2.1, 0); cellGate.add(b);
+    }
+    cellGate.position.set(0, -12, 0); scene.add(cellGate);
+    const gateCellCol = { minX: -1.3, maxX: 1.3, minZ: -0.25, maxZ: 0.25, minY: -12, maxY: -7.5, active: true, kind: 'gate' };
+    colliders.push(gateCellCol);
+
+    const shackleMesh = new THREE.Mesh(new THREE.TorusGeometry(0.18, 0.05, 8, 14), brassMat);
+    shackleMesh.position.set(-0.7, -11.1, 5.2); scene.add(shackleMesh);
+    addBox(-3.2, -11.65, 8.2, 1.2, 0.7, 1.5, rustyMetalMat, true, false, 'prop');
+    const ironPickMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.06, 0.65, 6), brassMat);
+    ironPickMesh.rotation.z = Math.PI / 2; ironPickMesh.position.set(-3.2, -11.25, 8.2); scene.add(ironPickMesh);
+
+    addFramedPainting(-3.68, -9.2, 4.6, 2.4, 2.8, Math.PI / 2, 'LI.jpg');
+    addWallTorch(-3.6, -9.5, 2.2, 1, 0); addWallTorch(-3.6, -9.5, 7.0, 1, 0);
+    addBrazier(2.6, -12, 2.2, 0.9);
+    addBrazier(-14, -12, -24, 1.1); addBrazier(14, -12, -24, 1.1);
+    addBrazier(-14, -12, -6, 1.1); addBrazier(14, -12, -6, 1.1);
+    addChain(-1, -6.5, 5, 16); addChain(1, -6.5, 5, 16);
+    addChain(-3, -6.5, -13, 18); addChain(3, -6.5, -13, 18);
+
+    const abyssDoor = addSideDoor(24, -12, -7, rustyMetalMat);
+    createKeyObject('abyss', -18, -10.75, -28, 0xff5533, 'Llave del Abismo', true);
+    addBox(-18, -11.55, -28, 1.2, 0.9, 1.2, darkMetalMat, true, false, 'prop');
+
+    addFloorSlab(24, 34, -10, -4, -12, stairMat);
+    addStaircaseZ(24.0, 34.0, -10, -12, -24, -6, 16);
+    addFloorSlab(24, 34, -28, -24, -6, stairMat);
+    addWallTorch(24.6, -9.0, -14, 1, 0); addWallTorch(24.6, -5.5, -20, 1, 0);
+
+    addHidingSpot(-22.2, -12, -6.0, Math.PI / 2);
+    addHidingSpot(22.2, -12, -22.0, -Math.PI / 2);
+
+    const sub2Cage = addFloorCage(-9.5, -12, -15, true);
+    addInteractivePrisoner({
+      id: 'p1', name: 'PRISIONERO DOMADO (ABISMO)', x: -9.5, y: -12, z: -15, rotY: 0.4, pose: 'kneeling', prisonBox: sub2Cage,
+      cryText: '"¡Agua... comida... por piedad! Escucho sus risas desde arriba mientras nos pudrimos en estas jaulas pequeñas..."',
+      fedText: '"¡Gracias! La Llave de Jaula del Abismo acaba de aparecer en el rincón Sureste de este sótano. ¡Tráemela!"',
+      freedText: '"¡Por fin salgo de esta jaula estrecha! ¡Te seguiré hacia la superficie!"',
+      keySpec: { id: 'pk1', x: 18.0, y: -10.75, z: 5.0, color: 0x55eeff, label: 'Llave de Jaula del Abismo', hint: 'esquina Sureste del Subterráneo 2' }
+    });
+    addInteractivePrisoner({
+      id: 'p2', name: 'PRISIONERO COLGADO (ABISMO)', x: -17, y: -12, z: -12, rotY: Math.PI / 2, pose: 'upsideDown',
+      cryText: '"¡Auxilio! ¡Llevo días colgado boca abajo sobre la roca húmeda! ¡Necesito agua y comida!"',
+      fedText: '"¡Gracias por el agua! Busca mi Llave de Grillete Abismal junto al muro Norte (al centro)."',
+      freedText: '"¡Libre al fin! ¡Sube al Subterráneo 1!"',
+      keySpec: { id: 'pk2', x: 0, y: -10.75, z: -34, color: 0x55eeff, label: 'Llave de Grillete Abismal', hint: 'muro Norte del Subterráneo 2' }
+    });
+
+    // =========================================================================
+    // SUBTERRÁNEO 1 (y = -6) — EL LABERINTO DE LA PRIVACIÓN + ALMACÉN
+    // =========================================================================
+    addFloorSlab(-24, 24, -38, 10, -6, stoneMat);
+    buildFloorSideWalls(-6, false, true, true, false);
+    addBox(0, -3, -38, 48.8, 6, 0.8, stoneMat);
+    for (const az of [-30, -20, -10, 0]) addGothicArchRib(az, 24, -1.8, -0.4, 0, stoneMat);
+
+    addFramedPainting(0, -2.8, -37.5, 3.6, 4.0, 0, '1.jpg');
+    addWallTorch(-3.0, -2.8, -37.4, 0, 1); addWallTorch(3.0, -2.8, -37.4, 0, 1);
+
+    addSensoryTank(-11, -6, -16);
+    addSensoryTank(-11, -6, -24);
+    addSensoryTank(8, -6, -24);
+    addBrazier(-18, -6, -12, 0.95); addBrazier(18, -6, -12, 0.95);
+    addBrazier(-6, -6, -32, 0.95); addBrazier(6, -6, -32, 0.95);
+
+    addBox(16, -3, 0, 16, 6, 0.6, stoneMat);
+    addBox(8, -3, 1.5, 0.6, 6, 3.0, stoneMat);
+    addBox(8, -3, 8.5, 0.6, 6, 3.0, stoneMat);
+    addBox(8, -0.8, 5, 0.6, 1.6, 4.2, stoneMat, false);
+
+    const pantryDoorGrp = new THREE.Group(); pantryDoorGrp.position.set(8, -6, 5);
+    const pDoorMesh = new THREE.Mesh(new THREE.BoxGeometry(0.32, 4.4, 4.0), brassMat); pDoorMesh.position.y = 2.2; pantryDoorGrp.add(pDoorMesh);
+    scene.add(pantryDoorGrp);
+    const pantryDoorCol = { minX: 7.6, maxX: 8.4, minZ: 2.9, maxZ: 7.1, minY: -6, maxY: -0.5, active: true, kind: 'pantryGate' };
+    colliders.push(pantryDoorCol);
+    const pantryDoor = { grp: pantryDoorGrp, col: pantryDoorCol, opened: false };
+
+    createKeyObject('pantry', -18, -4.75, -33, 0x44ee88, 'Llave del Almacén', true);
+    addBox(-18, -5.55, -33, 1.2, 0.9, 1.2, darkWoodMat, true, false, 'prop');
+
+    addBox(20, -5.4, 3, 2.0, 1.2, 1.4, crateWoodMat, true, false, 'prop');
+    addBox(20, -5.4, 7, 2.0, 1.2, 1.4, crateWoodMat, true, false, 'prop');
+    addBox(15, -5.5, 8.2, 1.6, 1.0, 1.2, crateWoodMat, true, false, 'prop');
+    function addSupply(id, x, y, z, label, isWater, amount = 3) {
+      const grp = new THREE.Group(); grp.position.set(x, y, z);
+      if (isWater) {
+        const j = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.24, 0.52, 10), waterMat); grp.add(j);
+      } else {
+        const c = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.36, 0.45), foodMat); grp.add(c);
+      }
+      scene.add(grp);
+      supplyPickups.push({ id, mesh: grp, x, y, z, label, amount, collected: false });
+    }
+    addSupply('s_w1', 20, -4.5, 3, 'Odres de Agua Pura (+4 Raciones)', true, 4);
+    addSupply('s_f1', 20, -4.5, 7, 'Cajas de Alimentos (+4 Raciones)', false, 4);
+    addSupply('s_w2', 15, -4.65, 8.2, 'Cántaros y Pan (+4 Raciones)', true, 4);
+    addSupply('s_yard', 20, 1.1, -55, 'Provisiones del Patio (+2 Raciones)', false, 2);
+
+    const labDoor = addSideDoor(-24, -6, -7, stainlessMat);
+    createKeyObject('lab', 18, -4.75, -32, 0x88ccff, 'Llave del Laberinto', true);
+    addBox(18, -5.55, -32, 1.2, 0.9, 1.2, darkMetalMat, true, false, 'prop');
+
+    addFloorSlab(-34, -24, -10, -4, -6, stairMat);
+    addStaircaseZ(-34.0, -24.0, -10, -6, -24, 0, 16);
+    addFloorSlab(-34, -24, -28, -24, 0, stairMat);
+    addWallTorch(-24.6, -3.0, -14, -1, 0); addWallTorch(-24.6, 0.5, -20, -1, 0);
+
+    addHidingSpot(-2.0, -6, 6.0, Math.PI);
+    addHidingSpot(18.0, -6, -15.0, -Math.PI / 2);
+
+    const sub1Cage = addFloorCage(-16, -6, 4.0);
+    addInteractivePrisoner({
+      id: 'p3', name: 'PRISIONERO EN AISLAMIENTO (SUB 1)', x: -16, y: -6, z: 4.0, rotY: 0.4, pose: 'kneeling', prisonBox: sub1Cage,
+      cryText: '"¡No apagues la luz! ¡Necesito agua, comida y salir de este tanque de silencio!"',
+      fedText: '"¡Gracias! La Llave de Aislamiento apareció junto al muro Este de Subterráneo 1 (z = -6). ¡Tráela!"',
+      freedText: '"¡Por fin escucho mi propia voz libre! ¡Gracias!"',
+      keySpec: { id: 'pk3', x: 21.0, y: -4.75, z: -6.0, color: 0x55eeff, label: 'Llave de Aislamiento', hint: 'muro Este de Subterráneo 1' }
+    });
+    const sub1Pillory = addPillory(0, -6, -12, 0);
+    addInteractivePrisoner({
+      id: 'p4', name: 'PRISIONERO DEL COLLAR DE POSTURA (SUB 1)', x: 0, y: -6, z: -12, rotY: 0, pose: 'pillory', prisonBox: sub1Pillory,
+      cryText: '"¡No puedo girar la cabeza! ¡Agua y comida, por favor! ¡Libérame!"',
+      fedText: '"¡Gracias! Busca la Llave de Postura en el rincón Suroeste de este sótano."',
+      freedText: '"¡Libre! ¡Sube por la escalera del Oeste hacia el Nivel 1!"',
+      keySpec: { id: 'pk4', x: -20.0, y: -4.75, z: 7.0, color: 0x55eeff, label: 'Llave de Postura', hint: 'esquina Suroeste de Subterráneo 1' }
+    });
+
+    // =========================================================================
+    // NIVEL 1 (y = 0) — LA SALA DE LOS ESPEJOS Y LOS VÍNCULOS
+    // =========================================================================
+    addFloorSlab(-24, 24, -38, 10, 0, paddedLeatherMat);
+    buildFloorSideWalls(0, true, false, false, true);
+    addBox(-14, 3, -38, 20.8, 6, 1.0, paddedLeatherMat);
+    addBox(14, 3, -38, 20.8, 6, 1.0, paddedLeatherMat);
+    addBox(0, 5.2, -38, 8.2, 1.6, 1.0, paddedLeatherMat, false);
+
+    const exitGateGrp = new THREE.Group(); exitGateGrp.position.set(0, 0, -38);
+    for (let gx = -3.6; gx <= 3.6; gx += 0.6) {
+      const b = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.08, 4.4, 8), crimsonMat); b.position.set(gx, 2.2, 0); exitGateGrp.add(b);
+    }
+    scene.add(exitGateGrp);
+    const exitGateCol = { minX: -4.1, maxX: 4.1, minZ: -38.6, maxZ: -37.4, minY: 0, maxY: 5.5, active: true, kind: 'gate' };
+    colliders.push(exitGateCol);
+    const exitDoor = { grp: exitGateGrp, col: exitGateCol, opened: false };
+
+    for (const az of [-30, -20, -10, 0]) addGothicArchRib(az, 24, 4.2, 5.6, 0, darkMetalMat);
+    addFramedPainting(-14, 3.0, -37.3, 3.4, 4.0, 0, '2.jpg');
+    addFramedPainting(14, 3.0, -37.3, 3.4, 4.0, 0, '3.jpg');
+    addMirrorPanel(-23.4, 2.8, 2.0, 4.0, 3.6, Math.PI / 2);
+    addMirrorPanel(23.4, 2.8, 2.0, 4.0, 3.6, -Math.PI / 2);
+    addWallTorch(-17, 2.8, -37.2, 0, 1); addWallTorch(-11, 2.8, -37.2, 0, 1);
+    addWallTorch(11, 2.8, -37.2, 0, 1); addWallTorch(17, 2.8, -37.2, 0, 1);
+
+    addStAndrewsCross(-12, 0, -14, 0.3);
+    addStAndrewsCross(12, 0, -24, -0.3);
+    addBox(0, 0.45, -18, 2.4, 0.9, 1.2, leatherMat, true, false, 'prop');
+    addBrazier(-6, 0, -28, 1.0); addBrazier(6, 0, -28, 1.0);
+    addBrazier(-6, 0, -6, 1.0); addBrazier(6, 0, -6, 1.0);
+
+    const bondsDoor = addSideDoor(24, 0, -7, crimsonMat);
+    createKeyObject('bonds', 18, 1.25, 5, 0xff8833, 'Llave de los Vínculos', true);
+    addBox(18, 0.45, 5, 1.2, 0.9, 1.2, leatherMat, true, false, 'prop');
+
+    addFloorSlab(24, 34, -10, -4, 0, stairMat);
+    addStaircaseZ(24.0, 34.0, -10, 0, -24, 6, 16);
+    addFloorSlab(24, 34, -28, -24, 6, stairMat);
+    addWallTorch(24.6, 3.0, -14, 1, 0); addWallTorch(24.6, 6.5, -20, 1, 0);
+
+    addHidingSpot(-22.2, 0, -34.0, 0);
+    addHidingSpot(22.2, 0, -34.0, 0);
+
+    addInteractivePrisoner({
+      id: 'p5', name: 'PRISIONERO DE LOS EXTREMOS (NIVEL 1)', x: -12, y: 0, z: -13.6, rotY: 0.3, pose: 'cross',
+      cryText: '"¡Agua y comida, por favor! ¡Las velas y los látigos no paran! ¡Suéltame!"',
+      fedText: '"¡Gracias! La Llave de Cruz Nivel 1 apareció en el rincón Suroeste del Nivel 1."',
+      freedText: '"¡Libre! ¡Cuidado en el Nivel 2!"',
+      keySpec: { id: 'pk5', x: -19.0, y: 1.25, z: 6.0, color: 0x55eeff, label: 'Llave de Cruz Nivel 1', hint: 'esquina Suroeste del Nivel 1' }
+    });
+    addInteractivePrisoner({
+      id: 'p6', name: 'PRISIONERO SUSPENDIDO (NIVEL 1)', x: 16, y: 0, z: -12, rotY: -Math.PI / 2, pose: 'upsideDown',
+      cryText: '"¡Auxilio! ¡Muero de sed colgado en esta sala de espejos!"',
+      fedText: '"¡Gracias! Busca la Llave de Espejos junto al muro Norte derecho del Nivel 1."',
+      freedText: '"¡Por fin libre! ¡Gracias!"',
+      keySpec: { id: 'pk6', x: 18.0, y: 1.25, z: -34.0, color: 0x55eeff, label: 'Llave de Espejos', hint: 'esquina Noreste del Nivel 1' }
+    });
+
+    // =========================================================================
+    // NIVEL 2 (y = +6) — EL PABELLÓN DE LA DISCIPLINA ESTÉTICA
+    // =========================================================================
+    addFloorSlab(-24, 24, -38, 10, 6, coldTileMat);
+    buildFloorSideWalls(6, false, true, true, false);
+    addBox(0, 9, -38, 48.8, 6, 0.8, stoneMat);
+    for (const az of [-30, -20, -10, 0]) addGothicArchRib(az, 24, 10.2, 11.6, 0, stoneMat);
+    addChandelier(0, 11.5, -14, false);
+    addChandelier(-12, 11.5, -26, false);
+    addChandelier(12, 11.5, -26, false);
+
+    addMirrorPanel(-23.4, 8.8, -16, 6.0, 3.8, Math.PI / 2);
+    addMirrorPanel(23.4, 8.8, -16, 6.0, 3.8, -Math.PI / 2);
+    addFramedPainting(-10, 9.0, -37.3, 3.5, 4.0, 0, '1.jpg');
+    addFramedPainting(10, 9.0, -37.3, 3.5, 4.0, 0, '2.jpg');
+
+    for (const [cx, cz] of [[-10, -8], [10, -8], [-10, -26], [10, -26]]) {
+      addBox(cx, 9, cz, 1.8, 6, 1.8, stoneMat);
+      addWallTorch(cx, 8.6, cz + 0.95, 0, 1);
+    }
+    addBox(0, 6.45, -26, 2.2, 0.9, 1.1, mahoganyMat, true, false, 'prop');
+
+    const discDoor = addSideDoor(-24, 6, -7, mahoganyMat);
+    createKeyObject('discipline', 19, 7.25, -34, 0xddaa44, 'Llave de la Disciplina', true);
+    addBox(19, 6.45, -34, 1.2, 0.9, 1.2, mahoganyMat, true, false, 'prop');
+
+    addFloorSlab(-34, -24, -10, -4, 6, stairMat);
+    addStaircaseZ(-34.0, -24.0, -10, 6, -24, 12, 16);
+    addFloorSlab(-34, -24, -28, -24, 12, stairMat);
+    addWallTorch(-24.6, 9.0, -14, -1, 0); addWallTorch(-24.6, 12.5, -20, -1, 0);
+
+    addHidingSpot(0, 6, 7.5, Math.PI);
+    addHidingSpot(-22.2, 6, -34.0, 0);
+
+    addInteractivePrisoner({
+      id: 'p7', name: 'ESTATUA DE DISCIPLINA (NIVEL 2)', x: 0, y: 6, z: -15, rotY: 0, pose: 'statue',
+      cryText: '"¡Mis brazos tiemblan sosteniendo esta bandeja de plata! ¡Agua y comida, por favor!"',
+      fedText: '"¡Gracias! La Llave de Estatua apareció junto a la columna Sureste (Nivel 2)."',
+      freedText: '"¡Por fin descanso mis brazos! ¡Sube al Santuario del Nivel 3!"',
+      keySpec: { id: 'pk7', x: 14, y: 7.25, z: 5, color: 0x55eeff, label: 'Llave de Estatua', hint: 'esquina Sureste del Nivel 2' }
+    });
+    const velvetPillory = addPillory(-12, 6, -18, 0.4, true);
+    addInteractivePrisoner({
+      id: 'p8', name: 'PRISIONERO EN CEPO DE TERCIOPELO (NIVEL 2)', x: -12, y: 6, z: -18, rotY: 0.4, pose: 'pillory', prisonBox: velvetPillory,
+      cryText: '"¡Ayuda! ¡Me castigaron en esta cepa de caoba y terciopelo por mover un músculo!"',
+      fedText: '"¡Gracias! Busca la Llave de Caoba en el muro Norte izquierdo del Nivel 2."',
+      freedText: '"¡Libre! ¡Ve hacia el Nivel 3!"',
+      keySpec: { id: 'pk8', x: -18, y: 7.25, z: -34, color: 0x55eeff, label: 'Llave de Caoba', hint: 'esquina Noroeste del Nivel 2' }
+    });
+
+    // =========================================================================
+    // NIVEL 3 (y = +12) — EL SANTUARIO DE CRISTAL Y SEDA
+    // =========================================================================
+    addFloorSlab(-24, 24, -38, 10, 12, blackMarbleMat);
+    buildFloorSideWalls(12, false, false, false, true);
+
+    addBox(-19, 15, -38, 10.5, 6, 0.8, blackMarbleMat);
+    addBox(19, 15, -38, 10.5, 6, 0.8, blackMarbleMat);
+    addBox(0, 15, -38, 12, 6, 0.8, blackMarbleMat);
+    const winL = new THREE.Mesh(new THREE.PlaneGeometry(7.5, 4.6), stainedPurpleMat);
+    winL.position.set(-10, 15, -38); scene.add(winL);
+    const winR = new THREE.Mesh(new THREE.PlaneGeometry(7.5, 4.6), stainedRedMat);
+    winR.position.set(10, 15, -38); scene.add(winR);
+
+    addGothicVaultRoof(-38, 10, 24.4, 17.8, 24.5, 0, matteGoldRoofMat);
+    for (const az of [-36, -26, -16, -6, 4]) addGothicArchRib(az, 24.2, 17.8, 24.2, 0, brassMat);
+    addChandelier(0, 23.0, -14, true);
+    addChandelier(-12, 22.0, -24, true);
+    addChandelier(12, 22.0, -24, true);
+
+    addFramedPainting(-19, 15.2, -37.4, 3.4, 4.0, 0, 'LI.jpg');
+    addFramedPainting(19, 15.2, -37.4, 3.4, 4.0, 0, '3.jpg');
+
+    // LA "TV LSD" GIGANTE
+    const tvFrame = new THREE.Mesh(new THREE.BoxGeometry(0.25, 5.4, 14.4), brassMat);
+    tvFrame.position.set(23.5, 15.0, -14); scene.add(tvFrame);
+    const tvScreen = new THREE.Mesh(new THREE.PlaneGeometry(14.0, 5.0), lsdMat);
+    tvScreen.rotation.y = -Math.PI / 2; tvScreen.position.set(23.32, 15.0, -14); scene.add(tvScreen);
+
+    // JACUZZI GIGANTE DE MÁRMOL NEGRO
+    addBox(-14, 12.6, 1, 7.2, 1.2, 5.6, blackMarbleMat, true, false, 'prop');
+    const jacWater = new THREE.Mesh(new THREE.PlaneGeometry(6.4, 4.8), jacuzziWaterMat);
+    jacWater.rotation.x = -Math.PI / 2; jacWater.position.set(-14, 13.22, 1); scene.add(jacWater);
+    addFireAndSmoke(-14, 13.1, 1, 0.8, 10);
+
+    // MESA DE POOL (BILLAR) DE TERCIOPELO ROJO CON BOLAS DE CRISTAL
+    addBox(0, 12.5, -12, 4.8, 1.0, 2.8, mahoganyMat, true, false, 'prop');
+    const felt = new THREE.Mesh(new THREE.PlaneGeometry(4.3, 2.3), velvetRedMat);
+    felt.rotation.x = -Math.PI / 2; felt.position.set(0, 13.02, -12); scene.add(felt);
+    for (const [bx, bz] of [[-1.0, -12], [-0.4, -12.3], [0.2, -11.7], [0.8, -12.1]]) {
+      const ball = new THREE.Mesh(new THREE.SphereGeometry(0.09, 8, 8), diamondMat);
+      ball.position.set(bx, 13.1, bz); scene.add(ball);
+    }
+
+    // SOFÁS DE CUERO BLANCO Y SEDA + JOYAS
+    addBox(12, 12.45, -10, 2.2, 0.9, 6.5, whiteSilkMat, true, false, 'prop');
+    addBox(12, 12.45, -20, 2.2, 0.9, 4.5, whiteSilkMat, true, false, 'prop');
+    addBox(7.5, 12.35, -14, 1.6, 0.7, 3.0, blackMarbleMat, true, false, 'prop');
+    for (let j = 0; j < 6; j++) {
+      const gem = new THREE.Mesh(new THREE.OctahedronGeometry(0.11, 0), j % 2 ? rubyMat : diamondMat);
+      gem.position.set(7.2 + (j % 2) * 0.5, 12.78, -15 + j * 0.4); scene.add(gem);
+    }
+    const wineTray = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.45, 0.05, 12), stainlessMat);
+    wineTray.position.set(7.5, 12.73, -13.2); scene.add(wineTray);
+
+    addBox(0, 12.5, -32, 2.4, 1.0, 1.8, brassMat, true, false, 'prop');
+    createKeyObject('sovereign', 0, 13.35, -32, 0xffd700, 'Llave Maestra de la Soberana', true);
+
+    addHidingSpot(20.0, 12, 6.0, Math.PI);
+    addHidingSpot(-20.0, 12, -34.0, 0);
+
+    addInteractivePrisoner({
+      id: 'p9', name: 'SIRVIENTE DEL SANTUARIO (NIVEL 3)', x: 8.5, y: 12, z: -18, rotY: -Math.PI / 2, pose: 'kneeling',
+      cryText: '"¡Por favor! ¡No me dejan probar ni una gota de agua entre tanto lujo! ¡Toma la Llave Maestra y libérame!"',
+      fedText: '"¡Gracias! La Llave de Seda apareció junto al jacuzzi de mármol negro. ¡Búscala y escápate conmigo!"',
+      freedText: '"¡Libre! ¡Baja hasta el Nivel 1 para abrir el Gran Portón hacia la libertad!"',
+      keySpec: { id: 'pk9', x: -18.5, y: 13.25, z: 6.0, color: 0x55eeff, label: 'Llave de Seda', hint: 'junto al jacuzzi de mármol negro (Nivel 3)' }
+    });
+
+    // =========================================================================
+    // PATIO DEL CASTILLO Y MUNDO ABIERTO EXTERIOR
+    // =========================================================================
+    addCastleTower(-24, -38, 4.5, 26);
+    addCastleTower(24, -38, 4.5, 26);
+    addCastleTower(-24, 10, 4.5, 26);
+    addCastleTower(24, 10, 4.5, 26);
+
+    addBox(-90, 9, -102, 2, 18, 130, darkMetalMat);
+    addBox(90, 9, -102, 2, 18, 130, darkMetalMat);
+    addBox(-35, 9, -165, 112, 18, 2, darkMetalMat);
+    addBox(63, 9, -165, 56, 18, 2, darkMetalMat);
+    addCastleTower(-89, -164, 5.2, 24);
+    addCastleTower(89, -164, 5.2, 24);
+
+    [[-22, -65, 5, 22, 5], [22, -65, 5, 22, 5], [-38, -100, 8, 30, 8], [34, -100, 7, 26, 7], [-18, -135, 6, 20, 6], [18, -135, 7, 24, 7]].forEach(([mx, mz, mw, mh, md]) => {
+      addBox(mx, mh / 2, mz, mw, mh, md, darkMetalMat);
+      addStandingTorch(mx + mw / 2 + 1.2, 0, mz, 1.1);
+    });
+    addStandingTorch(-5, 0, -40, 1.2); addStandingTorch(5, 0, -40, 1.2);
+    addHidingSpot(-16, 0, -68, Math.PI / 2);
+    addHidingSpot(25, 0, -115, -Math.PI / 2);
+
+    const escapePortal = new THREE.Mesh(new THREE.PlaneGeometry(13, 9), beaconMat);
+    escapePortal.position.set(28, 4.5, -165); scene.add(escapePortal);
+
+    addBox(-210, 14, -140, 4, 28, 390, stoneMat);
+    addBox(210, 14, -140, 4, 28, 390, stoneMat);
+    addBox(0, 14, -335, 424, 28, 4, stoneMat);
+    addBox(0, 14, 75, 424, 28, 4, stoneMat);
+
+    for (const sz of [-185, -215, -245, -270]) {
+      addStandingTorch(12, 0, sz, 1.25); addStandingTorch(-12, 0, sz, 1.25);
+    }
+    addBrazier(-20, 0, -210, 1.6); addBrazier(45, 0, -220, 1.6);
+
+    addBox(-8, 3, -285, 2, 6, 10, stoneMat);
+    addBox(8, 3, -285, 2, 6, 10, stoneMat);
+    addBox(0, 6.2, -285, 18, 1.2, 10, darkMetalMat, false);
+    const sanctuaryPillar = new THREE.Mesh(new THREE.CylinderGeometry(0.6, 0.9, 5, 8), sanctuaryMat);
+    sanctuaryPillar.position.set(0, 2.5, -285); scene.add(sanctuaryPillar);
+
+    // --- CELADORAS ---
+    function createGynarchyWoman(rank = 'sentinel', showVisionCone = true) {
+      const group = new THREE.Group();
+      const isMatriarch = rank === 'matriarch';
+      const isInquisitor = rank === 'inquisitor';
+      const isWarden = rank === 'warden';
+      const suitMat = isMatriarch ? royalLatexMat : latexMat;
+      const accentMat = isMatriarch ? brassMat : (isInquisitor || isWarden ? crimsonMat : darkMetalMat);
+      const glowMat = isMatriarch ? royalGlowMat : visorMat;
+      if (isMatriarch) group.scale.setScalar(1.16);
+
+      function makeLeg(xOff) {
+        const lp = new THREE.Group(); lp.position.set(xOff, 1.04, 0);
+        const th = new THREE.Mesh(new THREE.CylinderGeometry(0.095, 0.075, 0.44, 10), suitMat); th.position.y = -0.22; lp.add(th);
+        const bs = new THREE.Mesh(new THREE.CylinderGeometry(0.078, 0.056, 0.48, 10), suitMat); bs.position.y = -0.62; lp.add(bs);
+        const ft = new THREE.Mesh(new THREE.BoxGeometry(0.095, 0.055, 0.24), suitMat); ft.position.set(0, -0.91, 0.07); ft.rotation.x = 0.45; lp.add(ft);
+        const st = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.007, 0.22, 6), brassMat); st.position.set(0, -0.92, -0.05); lp.add(st);
+        return lp;
+      }
+      const leftLeg = makeLeg(-0.125), rightLeg = makeLeg(0.125); group.add(leftLeg); group.add(rightLeg);
+      const hips = new THREE.Mesh(new THREE.CylinderGeometry(0.19, 0.24, 0.22, 10), suitMat); hips.position.y = 1.08; group.add(hips);
+      const cape = new THREE.Mesh(new THREE.BoxGeometry(isMatriarch ? 0.8 : 0.56, isMatriarch ? 1.55 : 1.35, 0.05), isMatriarch || isInquisitor ? crimsonMat : suitMat);
+      cape.position.set(0, 1.02, -0.22); cape.rotation.x = 0.12; group.add(cape);
+      const waist = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.19, 0.3, 10), suitMat); waist.position.y = 1.3; group.add(waist);
+      const bustier = new THREE.Mesh(new THREE.CylinderGeometry(0.25, 0.16, 0.36, 10), accentMat); bustier.position.y = 1.58; group.add(bustier);
+      for (const sx of [-0.31, 0.31]) {
+        const pd = new THREE.Mesh(new THREE.SphereGeometry(0.15, 8, 8), accentMat); pd.position.set(sx, 1.72, 0); group.add(pd);
+      }
+      const leftArm = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.042, 0.65, 8), suitMat); leftArm.position.set(-0.31, 1.4, 0.05); leftArm.rotation.z = 0.14; group.add(leftArm);
+
+      const rightArmGroup = new THREE.Group(); rightArmGroup.position.set(0.32, 1.68, 0);
+      const armR = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.042, 0.62, 8), suitMat); armR.position.set(0, -0.26, 0.1); armR.rotation.x = -0.45; rightArmGroup.add(armR);
+      const wh = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.02, 0.32, 6), brassMat); wh.position.set(0.02, -0.52, 0.28); wh.rotation.x = 0.9; rightArmGroup.add(wh);
+      const whipSegments = []; let pS = rightArmGroup;
+      for (let w = 0; w < 5; w++) {
+        const sg = new THREE.Group(); sg.position.set(w === 0 ? 0.02 : 0, w === 0 ? -0.58 : -0.25, w === 0 ? 0.41 : 0.06);
+        const sm = new THREE.Mesh(new THREE.CylinderGeometry(0.016 - w * 0.0022, 0.012 - w * 0.002, 0.26, 6), w === 4 ? glowMat : leatherMat);
+        sm.position.y = -0.13; sg.add(sm); pS.add(sg); whipSegments.push(sg); pS = sg;
+      }
+      group.add(rightArmGroup);
+
+      const head = new THREE.Mesh(new THREE.SphereGeometry(0.165, 10, 10), skinMat); head.position.y = 1.98; group.add(head);
+      const hc = new THREE.Mesh(new THREE.SphereGeometry(0.174, 10, 10, 0, Math.PI * 2, 0, Math.PI * 0.62), redHairMat); hc.position.set(0, 1.99, -0.02); hc.rotation.x = -0.22; group.add(hc);
+      const visor = new THREE.Mesh(new THREE.BoxGeometry(0.21, 0.038, 0.15), glowMat); visor.position.set(0, 1.995, 0.125); group.add(visor);
+      if (isMatriarch) {
+        const cr = new THREE.Mesh(new THREE.TorusGeometry(0.19, 0.03, 6, 12), brassMat); cr.rotation.x = Math.PI / 2; cr.position.y = 2.15; group.add(cr);
+      }
+
+      const ponytailGroup = new THREE.Group(); ponytailGroup.position.set(0, 2.02, -0.16);
+      const pU = new THREE.Mesh(new THREE.ConeGeometry(0.085, 0.42, 8), redHairMat); pU.position.set(0, -0.16, -0.1); pU.rotation.x = 2.65; ponytailGroup.add(pU);
+      const ponyTipGroup = new THREE.Group(); ponyTipGroup.position.set(0, -0.34, -0.18);
+      const pL = new THREE.Mesh(new THREE.ConeGeometry(0.06, 0.44, 8), redHairMat); pL.position.set(0, -0.18, -0.04); pL.rotation.x = 2.95; ponyTipGroup.add(pL);
+      ponytailGroup.add(ponyTipGroup); group.add(ponytailGroup);
+
+      let visionCone = null;
+      if (showVisionCone) {
+        visionCone = new THREE.Mesh(
+          new THREE.ConeGeometry(isMatriarch ? 6.0 : 4.8, isMatriarch ? 15 : 12, 14, 1, true),
+          new THREE.MeshBasicMaterial({ color: isMatriarch ? 0xcc33ff : 0xff2211, transparent: true, opacity: 0.09, side: THREE.DoubleSide, depthWrite: false })
+        );
+        visionCone.rotation.x = -Math.PI / 2; visionCone.position.set(0, 0.08, isMatriarch ? 7.5 : 6.2); group.add(visionCone);
+      }
+      group.userData.anim = { leftLeg, rightLeg, cape, rightArmGroup, ponytailGroup, ponyTipGroup, whipSegments, visionCone, phase: Math.random() * 6 };
+      return group;
+    }
+
+    const inquisitor = createGynarchyWoman('inquisitor', false);
+    inquisitor.position.set(-1.8, -12, -2.0); inquisitor.lookAt(0, -12, 5); scene.add(inquisitor);
+
+    function addSentinel(waypoints, speed = 2.6, baseY = 0, rank = 'sentinel', withSpotLight = false) {
+      const mesh = createGynarchyWoman(rank, true);
+      mesh.position.set(waypoints[0].x, baseY, waypoints[0].z); scene.add(mesh);
+      if (withSpotLight) {
+        const spot = new THREE.SpotLight(rank === 'matriarch' ? 0xdd44ff : 0xff3322, 4.5, 24, Math.PI / 5, 0.4, 1.2);
+        spot.position.set(0, 2.0, 0.2);
+        const target = new THREE.Object3D(); target.position.set(0, 0, 10);
+        mesh.add(spot); mesh.add(target); spot.target = target;
+      }
+      sentinels.push({ mesh, waypoints, wpIndex: 1, speed, baseY, rank, alert: 0, chasing: false });
+    }
+
+    addSentinel([{ x: -16, z: -22 }, { x: 16, z: -22 }, { x: 16, z: -4 }, { x: -16, z: -4 }], 2.3, -12, 'sentinel', false);
+    addSentinel([{ x: -16, z: -28 }, { x: 16, z: -28 }, { x: 16, z: -6 }, { x: -16, z: -6 }], 2.5, -6, 'warden', false);
+    addSentinel([{ x: -16, z: -30 }, { x: 16, z: -30 }, { x: 16, z: -8 }, { x: -16, z: -8 }], 2.7, 0, 'warden', true);
+    addSentinel([{ x: -16, z: -30 }, { x: 16, z: -30 }, { x: 16, z: -6 }, { x: -16, z: -6 }], 2.8, 6, 'warden', false);
+    addSentinel([{ x: -14, z: -30 }, { x: 14, z: -30 }, { x: 14, z: -12 }, { x: -14, z: -12 }], 2.9, 12, 'matriarch', true);
+    addSentinel([{ x: -18, z: -60 }, { x: 18, z: -60 }, { x: 18, z: -110 }, { x: -18, z: -110 }], 3.2, 0, 'sentinel', false);
+    addSentinel([{ x: -20, z: -145 }, { x: 35, z: -145 }], 3.5, 0, 'warden', false);
+
+    // --- ESTADO DEL JUGADOR ---
+    const player = {
+      x: 0, groundY: -12, z: 5.4,
+      yaw: 0, pitch: -0.12,
+      chained: true,
+      hasPick: false,
+      keysFound: { abyss: false, pantry: false, lab: false, bonds: false, discipline: false, sovereign: false },
+      cellOpened: false,
+      vigor: 55,
+      rations: 0,
+      freedCount: 0,
+      hidden: false,
+      exitedCitadel: false,
+      reachedSanctuary: false,
+      crouching: false,
+      suspicion: 0,
+      inquisitorStep: 0,
+      inquisitorDismissed: false,
+      walkPhase: 0
+    };
+
+    const keys = {};
+    let isShiftDown = false;
+    let gameStarted = false;
+    let pointerLocked = false;
+    let wasPointerLocked = false;
+    let isMouseDragging = false;
+
+    const overlay = document.getElementById('overlay');
+    const startBtn = document.getElementById('startBtn');
+    const hud = document.getElementById('hud');
+    const objectiveEl = document.getElementById('objective');
+    const floorTagEl = document.getElementById('floorTag');
+    const stanceEl = document.getElementById('stance');
+    const invEl = document.getElementById('inventory');
+    const hiddenBadge = document.getElementById('hiddenBadge');
+    const vigorBar = document.getElementById('vigorBar');
+    const promptEl = document.getElementById('prompt');
+    const stealthLabel = document.getElementById('stealthLabel');
+    const stealthBar = document.getElementById('stealthBar');
+    const chatMessages = document.getElementById('chatMessages');
+    const chatChoices = document.getElementById('chatChoices');
+    const flashEl = document.getElementById('flash');
+    const zoneBanner = document.getElementById('zoneBanner');
+    const radarCanvas = document.getElementById('radarCanvas');
+    const rctx = radarCanvas.getContext('2d');
+
+    function addChatMessage(sender, text, type = 'system') {
+      const box = document.createElement('div'); box.className = `chat-msg ${type}`;
+      const sDiv = document.createElement('div'); sDiv.className = 'chat-sender'; sDiv.textContent = sender;
+      const tDiv = document.createElement('div'); tDiv.className = 'chat-text'; tDiv.textContent = text;
+      box.appendChild(sDiv); box.appendChild(tDiv); chatMessages.appendChild(box);
+      while (chatMessages.children.length > 65) chatMessages.removeChild(chatMessages.firstChild);
+      chatMessages.scrollTop = chatMessages.scrollHeight;
+    }
+
+    const interrogationLines = [
+      {
+        text: '"Bienvenido al fondo del abismo. Arriba en el Nivel 3 bebemos champán frente a nuestra TV LSD, mientras aquí abajo aprendéis que sois propiedad nuestra."',
+        options: ['Guardar silencio', 'Algún día subiremos.', 'Tengo sed...']
+      },
+      {
+        text: '"Qué gracioso... Solo las mascotas obedientes reciben migajas a través de los barrotes. Si intentas huir, nuestras Verdugos te romperán en el Nivel 2."',
+        options: ['Mirar al cuadro del muro', 'No soy ninguna mascota.', 'Liberaré a los demás.']
+      },
+      {
+        text: '"Púdrete en este foso oscuro, gusano. El eco de nuestras risas desde la torre será lo único que escuches." (Se retira)',
+        options: []
+      }
+    ];
+
+    let interrogationStartedInChat = false;
+    function pushInterrogationStep() {
+      if (player.inquisitorDismissed || player.cellOpened) { chatChoices.style.display = 'none'; return; }
+      const step = interrogationLines[player.inquisitorStep];
+      addChatMessage('GRAN INQUISIDORA VAEL', step.text, 'inquisitor');
+      if (step.options.length > 0) {
+        chatChoices.style.display = 'block';
+        chatChoices.innerHTML = step.options.map((opt, idx) => `[${idx + 1}] ${opt}`).join('<br>');
+      } else { chatChoices.style.display = 'none'; }
+    }
+
+    const tauntBank = {
+      suspicion: {
+        sentinel: ['"¿Escuchaste esas cadenas? ¡Sal de las sombras, mascota!"', '"Huelo tu miedo en la oscuridad, prisionero."'],
+        warden: ['"¿Un esclavo fuera de su jaula? ¡Mi fusta de cuero espera tu espalda!"', '"La disciplina estética exige obediencia absoluta, basura."'],
+        matriarch: ['"¿Un prisionero osa pisar nuestro Santuario de Cristal y Seda? ¡Qué insolencia!"']
+      },
+      chase: {
+        sentinel: ['"¡AHÍ ESTÁS! ¡De vuelta al foso del abismo!"', '"¡No escaparás de este castillo, perro famélico!"'],
+        warden: ['"¡CORRE! ¡Cuando te atrape probarás el Baile de las Estatuas hasta desmayarte!"'],
+        matriarch: ['"¡GUARDIAS! ¡Atrápenlo y arrójenlo al Subterráneo 2 ahora mismo!"']
+      },
+      capture: ['"¡PATÉTICO! Pensaste llegar a la libertad... ¡De vuelta al fondo del Abismo!"']
+    };
+
+    let lastTauntTime = 0;
+    function triggerGuardTaunt(rankLabel, quote, minGapMs = 6500) {
+      const now = performance.now();
+      if (now - lastTauntTime < minGapMs) return;
+      lastTauntTime = now;
+      addChatMessage(rankLabel, quote, 'guard');
+    }
+    function pickRandom(arr) { return arr[Math.floor(Math.random() * arr.length)]; }
+    function getRankDisplay(rank) {
+      if (rank === 'matriarch') return 'SUPREMA SOBERANA (NIVEL 3)';
+      if (rank === 'warden') return 'CELADORA VERDUGO';
+      if (rank === 'inquisitor') return 'GRAN INQUISIDORA VAEL';
+      return 'CELADORA CENTINELA';
+    }
+
+    function updateStatusUI() {
+      const items = [];
+      if (player.hasPick) items.push('Ganzúa');
+      if (player.keysFound.abyss) items.push('Ll.Abismo');
+      if (player.keysFound.pantry) items.push('Ll.Almacén');
+      if (player.keysFound.lab) items.push('Ll.Laberinto');
+      if (player.keysFound.bonds) items.push('Ll.Vínculos');
+      if (player.keysFound.discipline) items.push('Ll.Disciplina');
+      if (player.keysFound.sovereign) items.push('LLAVE MAESTRA');
+      const pk = prisoners.filter(p => p.hasKey && p.state !== 'FREED').length;
+      if (pk > 0) items.push(`Ll.Pris(${pk})`);
+
+      invEl.textContent = `Llaves: ${items.length ? items.join(' | ') : 'Ninguna'} | Raciones: ${player.rations}`;
+      const stanceLabel = player.chained ? 'Encadenado' : (player.hidden ? 'En Escondite' : (player.crouching ? 'Agachado' : 'De pie'));
+      stanceEl.textContent = `Postura: ${stanceLabel} | Rescatados: ${player.freedCount} / ${prisoners.length}`;
+      vigorBar.style.width = `${Math.round(player.vigor)}%`;
+      vigorBar.style.background = player.vigor < 25 ? '#e04838' : '#4cd97b';
+    }
+
+    function updateObjectiveUI() {
+      if (player.chained) { objectiveEl.textContent = 'OBJETIVO: Rompe tus cadenas debilitadas [E]'; return; }
+      if (!player.hasPick) { objectiveEl.textContent = 'OBJETIVO: Recoge la Ganzúa en la esquina de la celda'; return; }
+      if (!player.cellOpened) { objectiveEl.textContent = 'OBJETIVO: Abre la Reja de la Celda [E]'; return; }
+      if (!abyssDoor.opened) { objectiveEl.textContent = 'OBJETIVO: Busca la Llave del Abismo y abre la Puerta Este (Sub 2)'; return; }
+      if (!pantryDoor.opened) { objectiveEl.textContent = 'OBJETIVO: En Sub 1, busca la Llave del Almacén para conseguir agua y comida'; return; }
+      if (!labDoor.opened) { objectiveEl.textContent = 'OBJETIVO: Busca la Llave del Laberinto y sube al Nivel 1 (Oeste)'; return; }
+      if (!bondsDoor.opened && !player.keysFound.sovereign) { objectiveEl.textContent = 'OBJETIVO: En Nivel 1, toma la Llave de Vínculos y sube al Nivel 2 (Este)'; return; }
+      if (!discDoor.opened && !player.keysFound.sovereign) { objectiveEl.textContent = 'OBJETIVO: En Nivel 2, toma la Llave de Disciplina y sube al Nivel 3 (Oeste)'; return; }
+      if (!player.keysFound.sovereign) { objectiveEl.textContent = 'OBJETIVO: En Nivel 3 (Santuario), toma la LLAVE MAESTRA DE LA SOBERANA'; return; }
+      if (!exitDoor.opened) { objectiveEl.textContent = 'OBJETIVO: Desciende al Nivel 1 y abre el Gran Portón Norte hacia el Patio'; return; }
+      if (!player.exitedCitadel) { objectiveEl.textContent = 'OBJETIVO: Cruza la Brecha Celeste hacia el Mundo Abierto'; return; }
+      if (!player.reachedSanctuary) { objectiveEl.textContent = 'OBJETIVO: Alcanza el Refugio Rebelde (al Norte)'; return; }
+      objectiveEl.textContent = `¡VICTORIA TOTAL! Salvados: ${player.freedCount}/${prisoners.length} ([R] reiniciar)`;
+    }
+
+    function showZoneBanner(msg, color = '#44ccff') {
+      zoneBanner.textContent = msg; zoneBanner.style.borderColor = color; zoneBanner.style.color = color;
+      zoneBanner.style.display = 'block'; setTimeout(() => { zoneBanner.style.display = 'none'; }, 4500);
+    }
+    function flashScreen(color = '#5a0000') {
+      flashEl.style.background = color; flashEl.style.opacity = '0.75';
+      setTimeout(() => { flashEl.style.opacity = '0'; }, 350);
+    }
+
+    function capturePlayer(captorRank = 'sentinel') {
+      playAlarm(); flashScreen('#7a0000');
+      player.x = 0; player.groundY = -12; player.z = 5.4; player.yaw = 0; player.pitch = -0.12;
+      player.chained = true; player.crouching = false; player.hidden = false; player.cellOpened = false;
+      player.exitedCitadel = false; player.suspicion = 0;
+      shackleMesh.visible = true; playerMesh.userData.rig.ankleChain.visible = true;
+      cellGate.position.x = 0; gateCellCol.active = true;
+      sentinels.forEach(s => { s.chasing = false; s.alert = 0; });
+      updateStatusUI(); updateObjectiveUI();
+      showZoneBanner('CAPTURADO Y DEVUELTO AL SUBTERRÁNEO 2', '#ff4433');
+      lastTauntTime = 0;
+      triggerGuardTaunt(getRankDisplay(captorRank), pickRandom(tauntBank.capture), 0);
+    }
+
+    function tryLockPointer() {
+      try {
+        const res = renderer.domElement.requestPointerLock();
+        if (res && typeof res.catch === 'function') res.catch(() => {});
+      } catch (e) {}
+    }
+
+    startBtn.addEventListener('click', () => {
+      initAudio(); gameStarted = true; overlay.style.display = 'none'; hud.style.display = 'block';
+      if (!interrogationStartedInChat) {
+        interrogationStartedInChat = true;
+        addChatMessage('SISTEMA', 'Estás en Subterráneo 2 (El Abismo). Rompe tus grilletes [E] para comenzar el ascenso de 5 pisos.', 'system');
+        pushInterrogationStep();
+      }
+      tryLockPointer();
+    });
+
+    renderer.domElement.addEventListener('mousedown', () => { if (gameStarted) { isMouseDragging = true; if (!pointerLocked) tryLockPointer(); } });
+    window.addEventListener('mouseup', () => { isMouseDragging = false; });
+
+    document.addEventListener('pointerlockchange', () => {
+      pointerLocked = (document.pointerLockElement === renderer.domElement);
+      if (pointerLocked) { wasPointerLocked = true; gameStarted = true; overlay.style.display = 'none'; hud.style.display = 'block'; }
+      else if (wasPointerLocked && gameStarted) { gameStarted = false; overlay.style.display = 'flex'; hud.style.display = 'none'; startBtn.textContent = 'Continuar'; }
+    });
+
+    document.addEventListener('mousemove', (e) => {
+      if (!gameStarted) return;
+      if (pointerLocked || isMouseDragging) {
+        player.yaw -= e.movementX * 0.0024;
+        player.pitch -= e.movementY * 0.0024;
+        player.pitch = Math.max(-0.95, Math.min(0.85, player.pitch));
+      }
+    });
+
+    window.addEventListener('keydown', (e) => {
+      const code = e.code; keys[code] = true;
+      isShiftDown = e.shiftKey || code === 'ShiftLeft' || code === 'ShiftRight';
+      if (!gameStarted) return;
+      if (code === 'KeyP') {
+        gameStarted = false; overlay.style.display = 'flex'; hud.style.display = 'none'; startBtn.textContent = 'Continuar';
+        if (document.pointerLockElement) document.exitPointerLock(); return;
+      }
+      if (code === 'KeyC' && !player.chained) { player.crouching = !player.crouching; updateStatusUI(); }
+      if (code === 'KeyR' && player.exitedCitadel) location.reload();
+      if (!player.inquisitorDismissed && !player.cellOpened && (code === 'Digit1' || code === 'Digit2' || code === 'Digit3')) {
+        const idx = parseInt(code.replace('Digit', ''), 10) - 1;
+        const curStep = interrogationLines[player.inquisitorStep];
+        if (curStep.options[idx] && player.inquisitorStep < interrogationLines.length - 1) {
+          addChatMessage('PRISIONERO (TÚ)', `"${curStep.options[idx]}"`, 'player');
+          player.inquisitorStep++; playTone(180, 0.15, 'sine', 0.08); pushInterrogationStep();
+          if (player.inquisitorStep === interrogationLines.length - 1) { player.inquisitorDismissed = true; chatChoices.style.display = 'none'; }
+        }
+      }
+      if (code === 'KeyE') handleInteract();
+    });
+
+    window.addEventListener('keyup', (e) => { keys[e.code] = false; isShiftDown = e.shiftKey && e.code !== 'ShiftLeft' && e.code !== 'ShiftRight'; });
+    window.addEventListener('blur', () => { for (const k in keys) keys[k] = false; isShiftDown = false; });
+    window.addEventListener('resize', () => { camera.aspect = window.innerWidth / window.innerHeight; camera.updateProjectionMatrix(); renderer.setSize(window.innerWidth, window.innerHeight); });
+
+    function dist2D(x1, z1, x2, z2) { return Math.hypot(x1 - x2, z1 - z2); }
+
+    function freePrisonerVisuals(p) {
+      p.state = 'FREED'; p.runOut = true; player.freedCount++;
+      if (p.pose === 'upsideDown') {
+        scene.attach(p.mesh); p.mesh.position.set(p.x, p.y, p.z); p.mesh.rotation.set(0, 0, 0);
+        if (p.frameCol) p.frameCol.active = false;
+      }
+      if (p.prisonBox) {
+        if (p.prisonBox.cage) p.prisonBox.cage.visible = false;
+        if (p.prisonBox.col) p.prisonBox.col.active = false;
+      }
+      playTone(520, 0.16, 'triangle', 0.12); setTimeout(() => playTone(680, 0.22, 'triangle', 0.12), 110);
+      addChatMessage(p.name, p.freedText, 'prisoner');
+      showZoneBanner(`¡PRISIONERO LIBERADO! (${player.freedCount}/${prisoners.length})`, '#55ff88');
+      updateStatusUI(); updateObjectiveUI();
+    }
+
+    function handleInteract() {
+      if (player.chained && dist2D(player.x, player.z, shackleMesh.position.x, shackleMesh.position.z) < 2.3) {
+        player.chained = false; shackleMesh.visible = false; playerMesh.userData.rig.ankleChain.visible = false;
+        playClank(); updateStatusUI(); updateObjectiveUI();
+        addChatMessage('SISTEMA', 'Rompiste tus cadenas del Abismo. Busca la Ganzúa en la esquina de la celda.', 'system'); return;
+      }
+      if (!player.chained && !player.hasPick && dist2D(player.x, player.z, ironPickMesh.position.x, ironPickMesh.position.z) < 2.4) {
+        player.hasPick = true; ironPickMesh.visible = false;
+        playTone(520, 0.12, 'triangle', 0.1); updateStatusUI(); updateObjectiveUI();
+        addChatMessage('SISTEMA', 'Recogiste la Ganzúa. Abre la reja de tu celda [E].', 'system'); return;
+      }
+      for (const kp of keyPickups) {
+        if (kp.enabled && !kp.collected && Math.abs(player.groundY - (kp.y - 1.25)) < 2.2 && dist2D(player.x, player.z, kp.x, kp.z) < 2.6) {
+          kp.collected = true; kp.mesh.visible = false;
+          if (kp.ownerPrisonerId) {
+            const owner = prisoners.find(pr => pr.id === kp.ownerPrisonerId);
+            if (owner) owner.hasKey = true;
+            addChatMessage('SISTEMA', `Recogiste ${kp.label}. Regresa con el prisionero para liberarlo.`, 'system');
+            showZoneBanner(`¡RECOGESTE: ${kp.label.toUpperCase()}!`, '#66ddff');
+          } else {
+            player.keysFound[kp.id] = true;
+            addChatMessage('SISTEMA', `Obtuviste: ${kp.label}.`, 'system');
+            showZoneBanner(`¡OBTUVISTE: ${kp.label.toUpperCase()}!`, '#ffba75');
+          }
+          playTone(580, 0.14, 'triangle', 0.12); setTimeout(() => playTone(760, 0.18, 'triangle', 0.1), 100);
+          updateStatusUI(); updateObjectiveUI(); return;
+        }
+      }
+      for (const sp of supplyPickups) {
+        if (!sp.collected && Math.abs(player.groundY - (sp.y - 1.2)) < 2.2 && dist2D(player.x, player.z, sp.x, sp.z) < 2.6) {
+          sp.collected = true; sp.mesh.visible = false; player.vigor = 100; player.rations += sp.amount;
+          playTone(460, 0.15, 'sine', 0.12); setTimeout(() => playTone(620, 0.2, 'sine', 0.12), 110);
+          updateStatusUI(); updateObjectiveUI();
+          addChatMessage('SISTEMA', `${sp.label}. Tienes ${player.rations} raciones.`, 'system');
+          showZoneBanner(`¡${sp.label.toUpperCase()}!`, '#4cd97b'); return;
+        }
+      }
+      if (player.hasPick && !player.cellOpened && Math.abs(player.groundY + 12) < 1.5 && dist2D(player.x, player.z, 0, 0) < 2.6) {
+        player.cellOpened = true; gateCellCol.active = false; player.inquisitorDismissed = true; chatChoices.style.display = 'none';
+        playClank(); updateObjectiveUI();
+        addChatMessage('GRAN INQUISIDORA VAEL', '"¡Alarma en el Abismo! ¡La mascota rompió su jaula!"', 'inquisitor'); return;
+      }
+      if (player.keysFound.abyss && !abyssDoor.opened && Math.abs(player.groundY + 12) < 1.5 && dist2D(player.x, player.z, 24, -7) < 3.4) {
+        abyssDoor.opened = true; abyssDoor.col.active = false; playClank(); updateObjectiveUI();
+        addChatMessage('SISTEMA', 'Puerta del Abismo abierta. Sube al Subterráneo 1.', 'system');
+        showZoneBanner('SUBE AL SUBTERRÁNEO 1 — EL LABERINTO DE LA PRIVACIÓN', '#66b2ff'); return;
+      }
+      if (player.keysFound.pantry && !pantryDoor.opened && Math.abs(player.groundY + 6) < 1.5 && dist2D(player.x, player.z, 8, 5) < 3.0) {
+        pantryDoor.opened = true; pantryDoor.col.active = false; playClank(); updateObjectiveUI();
+        addChatMessage('SISTEMA', 'Abriste el Almacén de Provisiones del Subterráneo 1.', 'system');
+        showZoneBanner('ALMACÉN ABIERTO — RECOGE AGUA Y ALIMENTOS', '#4cd97b'); return;
+      }
+      if (player.keysFound.lab && !labDoor.opened && Math.abs(player.groundY + 6) < 1.5 && dist2D(player.x, player.z, -24, -7) < 3.4) {
+        labDoor.opened = true; labDoor.col.active = false; playClank(); updateObjectiveUI();
+        addChatMessage('SISTEMA', 'Puerta de Acero abierta. Sube hacia el Nivel 1.', 'system');
+        showZoneBanner('SUBE AL NIVEL 1 — SALA DE LOS ESPEJOS Y VÍNCULOS', '#ff7766'); return;
+      }
+      if (player.keysFound.bonds && !bondsDoor.opened && Math.abs(player.groundY) < 1.5 && dist2D(player.x, player.z, 24, -7) < 3.4) {
+        bondsDoor.opened = true; bondsDoor.col.active = false; playClank(); updateObjectiveUI();
+        addChatMessage('SISTEMA', 'Puerta de los Vínculos abierta. Sube hacia el Nivel 2.', 'system');
+        showZoneBanner('SUBE AL NIVEL 2 — PABELLÓN DE LA DISCIPLINA ESTÉTICA', '#ffaa55'); return;
+      }
+      if (player.keysFound.discipline && !discDoor.opened && Math.abs(player.groundY - 6) < 1.5 && dist2D(player.x, player.z, -24, -7) < 3.4) {
+        discDoor.opened = true; discDoor.col.active = false; playClank(); updateObjectiveUI();
+        addChatMessage('SISTEMA', 'Puerta de Disciplina abierta. Sube a la torre más alta: Nivel 3.', 'system');
+        showZoneBanner('NIVEL 3 — EL SANTUARIO DE CRISTAL Y SEDA', '#dd66ff'); return;
+      }
+      if (player.keysFound.sovereign && !exitDoor.opened && Math.abs(player.groundY) < 1.5 && dist2D(player.x, player.z, 0, -38) < 3.8) {
+        exitDoor.opened = true; exitDoor.col.active = false; playClank(); updateObjectiveUI();
+        addChatMessage('SUPREMA SOBERANA', '"¡No! ¡Robó la Llave Maestra! ¡Cierren la brecha exterior!"', 'guard');
+        showZoneBanner('¡PORTÓN DEL CASTILLO ABIERTO! CORRE AL MUNDO ABIERTO', '#ff4444'); return;
+      }
+
+      for (const p of prisoners) {
+        if (p.state === 'FREED') continue;
+        if (Math.abs(player.groundY - p.y) < 1.9 && dist2D(player.x, player.z, p.x, p.z) < 3.2) {
+          if (p.state === 'NEED_FOOD') {
+            if (player.rations > 0) {
+              player.rations--; p.state = 'NEED_KEY'; p.keyObj.enabled = true; p.keyObj.mesh.visible = true;
+              playTone(480, 0.14, 'sine', 0.11);
+              addChatMessage('PRISIONERO (TÚ)', '"Toma agua y comida. Aguanta, ya vuelvo con tu llave."', 'player');
+              addChatMessage(p.name, p.fedText, 'prisoner');
+              showZoneBanner(`¡LLAVE HABILITADA: ${p.keyObj.label.toUpperCase()} (${p.keyHint})!`, '#55eeff');
+              updateStatusUI();
+            } else {
+              addChatMessage(p.name, p.cryText + ' (Ve al Almacén del Subterráneo 1 por agua y comida)', 'prisoner');
+              playTone(230, 0.12, 'sine', 0.08);
+            }
+          } else if (p.state === 'NEED_KEY') {
+            if (p.hasKey) freePrisonerVisuals(p);
+            else {
+              addChatMessage(p.name, `"¡Busca mi ${p.keyObj.label} (${p.keyHint}) y regresa para liberarme!"`, 'prisoner');
+              playTone(260, 0.12, 'sine', 0.08);
+            }
+          }
+          return;
+        }
+      }
+    }
+
+    function getTargetGroundY(x, z, currentGroundY) {
+      let bestY = -999;
+      for (const surf of walkableSurfaces) {
+        if (x >= surf.minX - 0.15 && x <= surf.maxX + 0.15 && z >= surf.minZ - 0.15 && z <= surf.maxZ + 0.15) {
+          const sy = surf.getY(x, z);
+          if (sy <= currentGroundY + 0.9 && sy > bestY) bestY = sy;
+        }
+      }
+      return bestY === -999 ? 0 : bestY;
+    }
+
+    function canMove(nx, nz, footY, radius = 0.42) {
+      for (const c of colliders) {
+        if (!c.active) continue;
+        if (footY + 1.5 > c.minY && footY + 0.45 < c.maxY) {
+          if (nx + radius > c.minX && nx - radius < c.maxX && nz + radius > c.minZ && nz - radius < c.maxZ) return false;
+        }
+      }
+      return true;
+    }
+
+    const losRay = new THREE.Raycaster();
+    function hasLineOfSight(sx, sy, sz, px, py, pz) {
+      const from = new THREE.Vector3(sx, sy + 1.7, sz);
+      const to = new THREE.Vector3(px, py + (player.crouching ? 0.9 : 1.4), pz);
+      const dir = to.clone().sub(from); const len = dir.length();
+      losRay.set(from, dir.normalize()); losRay.far = len;
+      return losRay.intersectObjects(occluders, false).length === 0;
+    }
+
+    function getRouteWaypoints() {
+      const g = player.groundY;
+      if (g < -9) {
+        if (!player.cellOpened) return [{ x: 0, z: 0 }];
+        if (!player.keysFound.abyss) return [{ x: -18, z: -28 }];
+        if (!abyssDoor.opened) return [{ x: 24, z: -7 }];
+        return [{ x: 29, z: -7 }, { x: 29, z: -26 }];
+      }
+      if (g < -3) {
+        if (!player.keysFound.pantry && !pantryDoor.opened) return [{ x: -18, z: -33 }];
+        if (!pantryDoor.opened) return [{ x: 8, z: 5 }];
+        if (player.rations === 0 && player.freedCount === 0 && !supplyPickups[0].collected) return [{ x: 20, z: 3 }];
+        if (!player.keysFound.lab) return [{ x: 18, z: -32 }];
+        if (!labDoor.opened) return [{ x: -24, z: -7 }];
+        return [{ x: -29, z: -7 }, { x: -29, z: -26 }];
+      }
+      if (g < 3) {
+        if (player.keysFound.sovereign) {
+          if (!exitDoor.opened) return [{ x: 0, z: -38 }];
+          if (player.z > -165) return [{ x: 28, z: -165 }, { x: 0, z: -285 }];
+          return [{ x: 0, z: -285 }];
+        }
+        if (!player.keysFound.bonds) return [{ x: 18, z: 5 }];
+        if (!bondsDoor.opened) return [{ x: 24, z: -7 }];
+        return [{ x: 29, z: -7 }, { x: 29, z: -26 }];
+      }
+      if (g < 9) {
+        if (player.keysFound.sovereign) return [{ x: 29, z: -26 }, { x: 29, z: -7 }];
+        if (!player.keysFound.discipline) return [{ x: 19, z: -34 }];
+        if (!discDoor.opened) return [{ x: -24, z: -7 }];
+        return [{ x: -29, z: -7 }, { x: -29, z: -26 }];
+      }
+      if (!player.keysFound.sovereign) return [{ x: 0, z: -32 }];
+      return [{ x: -29, z: -26 }, { x: -29, z: -7 }];
+    }
+
+    function drawRadar(detectRange) {
+      const W = radarCanvas.width, R = W / 2, scale = 2.2;
+      rctx.clearRect(0, 0, W, W);
+      rctx.save(); rctx.beginPath(); rctx.arc(R, R, R - 2, 0, Math.PI * 2); rctx.clip();
+      rctx.fillStyle = 'rgba(7, 10, 15, 0.92)'; rctx.fillRect(0, 0, W, W);
+
+      rctx.strokeStyle = 'rgba(130, 145, 170, 0.16)'; rctx.lineWidth = 1;
+      for (const rad of [34, 68, 102]) { rctx.beginPath(); rctx.arc(R, R, rad, 0, Math.PI * 2); rctx.stroke(); }
+
+      rctx.save();
+      rctx.translate(R, R); rctx.rotate(player.yaw); rctx.translate(-player.x * scale, -player.z * scale);
+
+      for (const st of stairZonesForRadar) {
+        if (player.groundY < st.yLow - 2 || player.groundY > st.yHigh + 2) continue;
+        rctx.fillStyle = 'rgba(235, 170, 50, 0.25)'; rctx.strokeStyle = '#e0a030'; rctx.lineWidth = 1.2;
+        rctx.fillRect(st.minX * scale, st.minZ * scale, (st.maxX - st.minX) * scale, (st.maxZ - st.minZ) * scale);
+        rctx.strokeRect(st.minX * scale, st.minZ * scale, (st.maxX - st.minX) * scale, (st.maxZ - st.minZ) * scale);
+      }
+
+      for (const hs of hidingSpots) {
+        if (Math.abs(hs.y - player.groundY) > 2.8) continue;
+        rctx.fillStyle = 'rgba(35, 200, 220, 0.35)'; rctx.strokeStyle = '#33e6ff'; rctx.lineWidth = 1.4;
+        rctx.fillRect((hs.x - 0.95) * scale, (hs.z - 0.95) * scale, 1.9 * scale, 1.9 * scale);
+        rctx.strokeRect((hs.x - 0.95) * scale, (hs.z - 0.95) * scale, 1.9 * scale, 1.9 * scale);
+      }
+
+      const route = getRouteWaypoints();
+      rctx.save(); rctx.setLineDash([5, 5]); rctx.strokeStyle = '#44ddff'; rctx.lineWidth = 2;
+      rctx.beginPath(); rctx.moveTo(player.x * scale, player.z * scale);
+      for (const wp of route) rctx.lineTo(wp.x * scale, wp.z * scale);
+      rctx.stroke(); rctx.restore();
+
+      const viewY = player.groundY + 1.0;
+      for (const c of colliders) {
+        if (!c.active || viewY < c.minY || viewY > c.maxY) continue;
+        const x = c.minX * scale, z = c.minZ * scale, w = (c.maxX - c.minX) * scale, h = (c.maxZ - c.minZ) * scale;
+        if (c.kind === 'pantryGate') { rctx.fillStyle = 'rgba(55, 200, 115, 0.55)'; rctx.strokeStyle = '#4cd97b'; }
+        else if (c.kind === 'gate') { rctx.fillStyle = 'rgba(220, 70, 50, 0.55)'; rctx.strokeStyle = '#ff6644'; }
+        else if (c.kind === 'prop') { rctx.fillStyle = 'rgba(95, 70, 55, 0.7)'; rctx.strokeStyle = '#8b6a52'; }
+        else { rctx.fillStyle = 'rgba(38, 44, 56, 0.95)'; rctx.strokeStyle = '#8899b5'; }
+        rctx.lineWidth = 1.2; rctx.fillRect(x, z, w, h); rctx.strokeRect(x, z, w, h);
+      }
+
+      for (const kp of keyPickups) {
+        if (!kp.enabled || kp.collected || Math.abs(player.groundY - (kp.y - 1.25)) > 2.8) continue;
+        rctx.beginPath(); rctx.arc(kp.x * scale, kp.z * scale, 4.6, 0, Math.PI * 2);
+        rctx.fillStyle = kp.ownerPrisonerId ? '#55eeff' : '#ffd855'; rctx.fill();
+      }
+      for (const sp of supplyPickups) {
+        if (sp.collected || Math.abs(player.groundY - (sp.y - 1.2)) > 2.8) continue;
+        rctx.beginPath(); rctx.arc(sp.x * scale, sp.z * scale, 4, 0, Math.PI * 2);
+        rctx.fillStyle = '#44eeaa'; rctx.fill();
+      }
+      for (const pr of prisoners) {
+        if (pr.state === 'FREED' || Math.abs(player.groundY - pr.y) > 2.8) continue;
+        rctx.beginPath(); rctx.arc(pr.x * scale, pr.z * scale, 4.5, 0, Math.PI * 2);
+        rctx.fillStyle = pr.state === 'NEED_KEY' ? (pr.hasKey ? '#55ff88' : '#ffcf55') : '#66b2ff';
+        rctx.fill();
+      }
+
+      if (Math.abs(player.groundY) < 2.8) {
+        rctx.fillStyle = 'rgba(68, 204, 255, 0.35)'; rctx.strokeStyle = '#44ccff'; rctx.lineWidth = 2;
+        rctx.fillRect((28 - 6.5) * scale, (-165 - 1) * scale, 13 * scale, 2 * scale);
+        rctx.strokeRect((28 - 6.5) * scale, (-165 - 1) * scale, 13 * scale, 2 * scale);
+        rctx.beginPath(); rctx.arc(0, -285 * scale, 6, 0, Math.PI * 2); rctx.fillStyle = '#ffaa33'; rctx.fill();
+      }
+
+      const fwdVec = new THREE.Vector3();
+      for (const s of sentinels) {
+        const sameFloor = Math.abs(s.baseY - player.groundY) < 2.8;
+        if (!sameFloor) continue;
+        const sx = s.mesh.position.x * scale, sz = s.mesh.position.z * scale;
+        fwdVec.set(0, 0, 1).applyQuaternion(s.mesh.quaternion);
+        const ang = Math.atan2(fwdVec.z, fwdVec.x);
+        rctx.beginPath(); rctx.moveTo(sx, sz);
+        rctx.arc(sx, sz, detectRange * scale, ang - Math.PI / 3.8, ang + Math.PI / 3.8);
+        rctx.closePath();
+        rctx.fillStyle = s.chasing ? 'rgba(255, 40, 40, 0.35)' : (s.rank === 'matriarch' ? 'rgba(220, 60, 255, 0.22)' : 'rgba(255, 75, 45, 0.16)');
+        rctx.fill();
+
+        rctx.beginPath(); rctx.arc(sx, sz, s.rank === 'matriarch' ? 5.2 : 4.0, 0, Math.PI * 2);
+        rctx.fillStyle = s.rank === 'matriarch' ? '#dd44ff' : (s.chasing ? '#ff1111' : '#ff4d3d');
+        rctx.fill(); rctx.strokeStyle = '#ffffff'; rctx.lineWidth = 1; rctx.stroke();
+      }
+      rctx.restore();
+
+      const nextTarget = route[0];
+      if (nextTarget) {
+        const dx = nextTarget.x - player.x, dz = nextTarget.z - player.z;
+        const localRight = dx * Math.cos(player.yaw) - dz * Math.sin(player.yaw);
+        const localForward = -dx * Math.sin(player.yaw) - dz * Math.cos(player.yaw);
+        if (Math.hypot(localRight, localForward) * scale > R - 14) {
+          const edgeAng = Math.atan2(-localForward, localRight);
+          rctx.save(); rctx.translate(R + Math.cos(edgeAng) * (R - 11), R + Math.sin(edgeAng) * (R - 11)); rctx.rotate(edgeAng);
+          rctx.beginPath(); rctx.moveTo(6, 0); rctx.lineTo(-5, -5); rctx.lineTo(-5, 5); rctx.closePath();
+          rctx.fillStyle = '#44eeff'; rctx.fill(); rctx.restore();
+        }
+      }
+
+      rctx.save(); rctx.translate(R, R);
+      rctx.beginPath(); rctx.moveTo(0, -7); rctx.lineTo(5, 6); rctx.lineTo(0, 3); rctx.lineTo(-5, 6); rctx.closePath();
+      rctx.fillStyle = player.hidden ? '#44eeff' : '#55ff88'; rctx.fill(); rctx.strokeStyle = '#082010'; rctx.lineWidth = 1; rctx.stroke();
+      rctx.restore(); rctx.restore();
+    }
+
+    function animateGuard(mesh, speed, dt, now, isMoving, chasing) {
+      const anim = mesh.userData.anim;
+      if (isMoving) {
+        anim.phase += dt * speed * 2.5;
+        anim.leftLeg.rotation.x = Math.sin(anim.phase) * 0.45;
+        anim.rightLeg.rotation.x = -Math.sin(anim.phase) * 0.45;
+        anim.cape.rotation.x = 0.14 + Math.abs(Math.sin(anim.phase)) * 0.14;
+        anim.rightArmGroup.rotation.x = Math.cos(anim.phase) * (chasing ? 0.45 : 0.22);
+        anim.ponytailGroup.rotation.z = Math.sin(anim.phase) * 0.22;
+        anim.ponytailGroup.rotation.x = 0.12 + Math.abs(Math.cos(anim.phase)) * 0.18;
+        anim.ponyTipGroup.rotation.z = Math.sin(anim.phase - 0.8) * 0.3;
+        anim.whipSegments.forEach((seg, idx) => {
+          seg.rotation.z = Math.sin(anim.phase * (chasing ? 2.0 : 1.1) - idx * 0.6) * (0.14 + idx * 0.04);
+          seg.rotation.x = Math.cos(anim.phase - idx * 0.5) * 0.1;
+        });
+      } else {
+        const idleT = now * 0.002 + anim.phase;
+        anim.ponytailGroup.rotation.z = Math.sin(idleT) * 0.05;
+        anim.whipSegments.forEach((seg, idx) => { seg.rotation.z = Math.sin(idleT - idx * 0.4) * 0.06; });
+      }
+      if (anim.visionCone) anim.visionCone.material.opacity = chasing ? 0.18 : 0.08;
+    }
+
+    const camRay = new THREE.Raycaster();
+    let lsdFrame = 0;
+    let lastTime = performance.now();
+
+    function animate(now) {
+      requestAnimationFrame(animate);
+      const dt = Math.min((now - lastTime) / 1000, 0.08);
+      lastTime = now;
+
+      if (lsdFrame++ % 2 === 0) updateLsdTV(now * 0.0015);
+
+      for (const ch of swingingChains) {
+        ch.rotation.z = Math.sin(now * 0.001 * ch.userData.speed + ch.userData.phase) * 0.07;
+        ch.rotation.x = Math.cos(now * 0.0008 * ch.userData.speed + ch.userData.phase) * 0.04;
+      }
+      for (const f of flameMeshes) {
+        const t = now * 0.008 + f.phase;
+        const flicker = 0.85 + Math.sin(t) * 0.14 + Math.cos(t * 2.3) * 0.08;
+        f.group.scale.set(1 + Math.sin(t * 1.4) * 0.08, flicker, 1 + Math.cos(t * 1.2) * 0.08);
+      }
+      for (const s of smokeParticles) {
+        s.userData.life += dt * 0.25; if (s.userData.life >= 1) s.userData.life = 0;
+        const t = s.userData.life;
+        s.position.set(s.userData.ox + s.userData.driftX * t * 3.5, s.userData.oy + t * 5.2 * s.userData.scale, s.userData.oz + s.userData.driftZ * t * 3.5);
+        s.scale.setScalar(0.65 + t * 2.5); s.material.opacity = (1 - t) * 0.25;
+      }
+      for (const kp of keyPickups) {
+        if (kp.enabled && !kp.collected) { kp.mesh.rotation.y = now * 0.0026; kp.mesh.position.y = kp.y + Math.sin(now * 0.0035) * 0.1; }
+      }
+      for (const sp of supplyPickups) {
+        if (!sp.collected) sp.mesh.rotation.y = now * 0.0018;
+      }
+
+      for (const pr of prisoners) {
+        if (pr.state === 'FREED' && pr.runOut) {
+          const target = { x: 0, z: pr.z < -38 ? -170 : -30 };
+          const dx = target.x - pr.mesh.position.x, dz = target.z - pr.mesh.position.z;
+          const d = Math.hypot(dx, dz);
+          if (d > 2.0) {
+            pr.mesh.position.x += (dx / d) * 3.5 * dt;
+            pr.mesh.position.z += (dz / d) * 3.5 * dt;
+            pr.mesh.lookAt(target.x, pr.mesh.position.y, target.z);
+            pr.legL.rotation.x = Math.sin(now * 0.012) * 0.5;
+            pr.legR.rotation.x = -Math.sin(now * 0.012) * 0.5;
+          } else { pr.mesh.visible = false; }
+        } else if (pr.pose === 'upsideDown' && pr.hangPivot) {
+          pr.hangPivot.rotation.z = Math.sin(now * 0.0015 + pr.phase) * 0.08;
+        } else {
+          pr.mesh.rotation.z = Math.sin(now * 0.0018 + pr.phase) * 0.025;
+        }
+
+        if (gameStarted && pr.state !== 'FREED' && Math.abs(player.groundY - pr.y) < 1.9) {
+          const dP = dist2D(pr.x, pr.z, player.x, player.z);
+          if (dP < 5.5 && now - pr.lastCry > 12000) {
+            pr.lastCry = now;
+            if (pr.state === 'NEED_FOOD') addChatMessage(pr.name, pr.cryText, 'prisoner');
+            else if (pr.state === 'NEED_KEY' && !pr.hasKey) addChatMessage(pr.name, `"¡No olvides mi ${pr.keyObj.label} (${pr.keyHint})!"`, 'prisoner');
+            else if (pr.state === 'NEED_KEY' && pr.hasKey) addChatMessage(pr.name, '"¡Tienes mi llave! ¡Presiona [E] para liberarme!"', 'prisoner');
+          }
+        }
+      }
+
+      if (player.cellOpened && cellGate.position.x < 2.2) cellGate.position.x += dt * 2.5;
+      if (abyssDoor.opened && abyssDoor.grp.position.z > -12.5) abyssDoor.grp.position.z -= dt * 3.0;
+      if (pantryDoor.opened && pantryDoor.grp.position.z > 0.5) pantryDoor.grp.position.z -= dt * 3.0;
+      if (labDoor.opened && labDoor.grp.position.z > -12.5) labDoor.grp.position.z -= dt * 3.0;
+      if (bondsDoor.opened && bondsDoor.grp.position.z > -12.5) bondsDoor.grp.position.z -= dt * 3.0;
+      if (discDoor.opened && discDoor.grp.position.z > -12.5) discDoor.grp.position.z -= dt * 3.0;
+      if (exitDoor.opened && exitDoor.grp.position.y < 4.6) exitDoor.grp.position.y += dt * 2.8;
+
+      if (player.inquisitorDismissed && inquisitor.position.x > -14) {
+        inquisitor.position.x -= dt * 2.0; inquisitor.lookAt(-14, -12, -2.0);
+        animateGuard(inquisitor, 2.0, dt, now, true, false);
+      } else { animateGuard(inquisitor, 0, dt, now, false, false); }
+
+      const shiftHeld = !!(keys['ShiftLeft'] || keys['ShiftRight'] || isShiftDown);
+      const detectRange = player.crouching ? 11.5 : (shiftHeld ? 21.5 : 16.5);
+      let playerMoving = false, isSprinting = false;
+
+      if (gameStarted) {
+        if (keys['ArrowLeft']) player.yaw += 1.9 * dt;
+        if (keys['ArrowRight']) player.yaw -= 1.9 * dt;
+        if (keys['ArrowUp']) player.pitch = Math.min(0.85, player.pitch + 1.4 * dt);
+        if (keys['ArrowDown']) player.pitch = Math.max(-0.95, player.pitch - 1.4 * dt);
+
+        let moveForward = 0, moveRight = 0;
+        if (keys['KeyW']) moveForward += 1;
+        if (keys['KeyS']) moveForward -= 1;
+        if (keys['KeyD']) moveRight += 1;
+        if (keys['KeyA']) moveRight -= 1;
+
+        if (!player.chained && (moveForward !== 0 || moveRight !== 0)) {
+          playerMoving = true;
+          if (shiftHeld) { isSprinting = true; if (player.crouching) player.crouching = false; }
+          const len = Math.hypot(moveForward, moveRight); moveForward /= len; moveRight /= len;
+          const speed = isSprinting ? 10.6 : (player.crouching ? 3.0 : 5.2);
+          if (isSprinting) player.vigor = Math.max(10, player.vigor - dt * 6);
+          else player.vigor = Math.min(100, player.vigor + dt * 4);
+
+          const sinY = Math.sin(player.yaw), cosY = Math.cos(player.yaw);
+          const dx = (-sinY * moveForward + cosY * moveRight) * speed * dt;
+          const dz = (-cosY * moveForward - sinY * moveRight) * speed * dt;
+          if (canMove(player.x + dx, player.z, player.groundY)) player.x += dx;
+          if (canMove(player.x, player.z + dz, player.groundY)) player.z += dz;
+          player.walkPhase += dt * speed * 2.5;
+        } else if (!player.chained) {
+          player.vigor = Math.min(100, player.vigor + dt * 6);
+        }
+
+        let inSpot = false;
+        for (const hs of hidingSpots) {
+          if (Math.abs(player.groundY - hs.y) < 1.5 && Math.abs(player.x - hs.x) < hs.radius && Math.abs(player.z - hs.z) < hs.radius) {
+            inSpot = true; break;
+          }
+        }
+        if (inSpot !== player.hidden) {
+          player.hidden = inSpot; hiddenBadge.style.display = player.hidden ? 'block' : 'none';
+          if (player.hidden) addChatMessage('SISTEMA', 'Oculto en escondite. Eres indetectable.', 'system');
+        }
+        updateStatusUI();
+
+        const targetGround = getTargetGroundY(player.x, player.z, player.groundY);
+        player.groundY += (targetGround - player.groundY) * Math.min(1, dt * 14);
+
+        if (player.z < -165) floorTagEl.textContent = 'Exterior: Mundo Abierto Oscuro';
+        else if (player.z < -38) floorTagEl.textContent = 'Exterior: Patio del Castillo';
+        else if (player.groundY >= 9.5) floorTagEl.textContent = 'Nivel 3: El Santuario de Cristal y Seda';
+        else if (player.groundY >= 3.5) floorTagEl.textContent = 'Nivel 2: Pabellón de la Disciplina Estética';
+        else if (player.groundY >= -2.5) floorTagEl.textContent = 'Nivel 1: Sala de los Espejos y Vínculos';
+        else if (player.groundY >= -8.5) floorTagEl.textContent = 'Subterráneo 1: El Laberinto de la Privación';
+        else floorTagEl.textContent = 'Subterráneo 2: Las Mazmorras del Abismo';
+
+        let promptMsg = '';
+        if (player.chained && dist2D(player.x, player.z, shackleMesh.position.x, shackleMesh.position.z) < 2.3) promptMsg = '[E] Romper grillete debilitado';
+        else if (!player.chained && !player.hasPick && dist2D(player.x, player.z, ironPickMesh.position.x, ironPickMesh.position.z) < 2.4) promptMsg = '[E] Tomar Ganzúa de Hierro';
+        if (!promptMsg) {
+          for (const kp of keyPickups) {
+            if (kp.enabled && !kp.collected && Math.abs(player.groundY - (kp.y - 1.25)) < 2.2 && dist2D(player.x, player.z, kp.x, kp.z) < 2.6) {
+              promptMsg = `[E] Recoger ${kp.label}`; break;
+            }
+          }
+        }
+        if (!promptMsg) {
+          for (const sp of supplyPickups) {
+            if (!sp.collected && Math.abs(player.groundY - (sp.y - 1.2)) < 2.2 && dist2D(player.x, player.z, sp.x, sp.z) < 2.6) {
+              promptMsg = `[E] Tomar ${sp.label}`; break;
+            }
+          }
+        }
+        if (!promptMsg && !player.cellOpened && Math.abs(player.groundY + 12) < 1.5 && dist2D(player.x, player.z, 0, 0) < 2.6) {
+          promptMsg = player.hasPick ? '[E] Abrir Reja de la Celda' : 'Reja cerrada (busca la ganzúa en la esquina)';
+        } else if (!promptMsg && !abyssDoor.opened && Math.abs(player.groundY + 12) < 1.5 && dist2D(player.x, player.z, 24, -7) < 3.4) {
+          promptMsg = player.keysFound.abyss ? '[E] Abrir Puerta del Abismo' : 'Cerrada (busca la Llave del Abismo al Noroeste)';
+        } else if (!promptMsg && !pantryDoor.opened && Math.abs(player.groundY + 6) < 1.5 && dist2D(player.x, player.z, 8, 5) < 3.0) {
+          promptMsg = player.keysFound.pantry ? '[E] Abrir Almacén de Provisiones' : 'Almacén cerrado (busca su llave en Sub 1 Noroeste)';
+        } else if (!promptMsg && !labDoor.opened && Math.abs(player.groundY + 6) < 1.5 && dist2D(player.x, player.z, -24, -7) < 3.4) {
+          promptMsg = player.keysFound.lab ? '[E] Abrir Puerta de Acero (hacia Nivel 1)' : 'Cerrada (busca la Llave del Laberinto al Noreste de Sub 1)';
+        } else if (!promptMsg && !bondsDoor.opened && Math.abs(player.groundY) < 1.5 && dist2D(player.x, player.z, 24, -7) < 3.4) {
+          promptMsg = player.keysFound.bonds ? '[E] Abrir Puerta de los Vínculos (hacia Nivel 2)' : 'Cerrada (busca la Llave de Vínculos al Sureste de Nivel 1)';
+        } else if (!promptMsg && !discDoor.opened && Math.abs(player.groundY - 6) < 1.5 && dist2D(player.x, player.z, -24, -7) < 3.4) {
+          promptMsg = player.keysFound.discipline ? '[E] Abrir Puerta de Disciplina (hacia Nivel 3)' : 'Cerrada (busca la Llave de Disciplina al Noreste de Nivel 2)';
+        } else if (!promptMsg && !exitDoor.opened && Math.abs(player.groundY) < 1.5 && dist2D(player.x, player.z, 0, -38) < 3.8) {
+          promptMsg = player.keysFound.sovereign ? '[E] Usar Llave Maestra y salir al Patio' : 'Gran Portón cerrado (la Llave Maestra está en el Nivel 3)';
+        }
+        if (!promptMsg) {
+          for (const p of prisoners) {
+            if (p.state === 'FREED') continue;
+            if (Math.abs(player.groundY - p.y) < 1.9 && dist2D(player.x, player.z, p.x, p.z) < 3.2) {
+              if (p.state === 'NEED_FOOD') promptMsg = player.rations > 0 ? '[E] Dar agua y comida (habilita su llave)' : '[E] Hablar (necesitas agua y comida)';
+              else promptMsg = p.hasKey ? `[E] Usar ${p.keyObj.label} y liberar` : `[E] Falta ${p.keyObj.label} (${p.keyHint})`;
+              break;
+            }
+          }
+        }
+        promptEl.style.display = promptMsg ? 'block' : 'none';
+        promptEl.textContent = promptMsg;
+
+        let maxAlertThisFrame = 0;
+        for (const s of sentinels) {
+          let targetPos = s.waypoints[s.wpIndex];
+          if (s.chasing) targetPos = { x: player.x, z: player.z };
+          const dx = targetPos.x - s.mesh.position.x, dz = targetPos.z - s.mesh.position.z;
+          const distToTarget = Math.hypot(dx, dz);
+          let moving = false;
+          const spd = s.chasing ? s.speed * 1.4 : s.speed;
+          if (!s.chasing && distToTarget < 0.8) s.wpIndex = (s.wpIndex + 1) % s.waypoints.length;
+          else if (distToTarget > 0.1) {
+            s.mesh.position.x += (dx / distToTarget) * spd * dt;
+            s.mesh.position.z += (dz / distToTarget) * spd * dt;
+            s.mesh.position.y = s.baseY;
+            s.mesh.lookAt(targetPos.x, s.baseY, targetPos.z);
+            moving = true;
+          }
+          animateGuard(s.mesh, spd, dt, now, moving, s.chasing);
+
+          const sameFloor = Math.abs(s.baseY - player.groundY) < 2.8;
+          const dPlayer = dist2D(s.mesh.position.x, s.mesh.position.z, player.x, player.z);
+          let spotted = false;
+          if (!player.hidden && sameFloor && player.cellOpened && !player.reachedSanctuary && dPlayer < detectRange) {
+            const forward = new THREE.Vector3(0, 0, 1).applyQuaternion(s.mesh.quaternion);
+            const toPlayer = new THREE.Vector3(player.x - s.mesh.position.x, 0, player.z - s.mesh.position.z).normalize();
+            if ((forward.angleTo(toPlayer) < Math.PI / 3.8 || dPlayer < 3.0) && hasLineOfSight(s.mesh.position.x, s.baseY, s.mesh.position.z, player.x, player.groundY, player.z)) {
+              spotted = true;
+            }
+          }
+          if (spotted) {
+            s.alert = Math.min(100, s.alert + dt * (dPlayer < 6 ? 130 : 65));
+            if (s.alert > 28 && !s.chasing) triggerGuardTaunt(getRankDisplay(s.rank), pickRandom(tauntBank.suspicion[s.rank] || tauntBank.suspicion.sentinel), 6500);
+            if (s.alert >= 100 && !s.chasing) { s.chasing = true; playAlarm(); triggerGuardTaunt(getRankDisplay(s.rank), pickRandom(tauntBank.chase[s.rank] || tauntBank.chase.sentinel), 3200); }
+          } else {
+            s.alert = Math.max(0, s.alert - dt * (player.hidden ? 65 : 28));
+            if (s.chasing && s.alert <= 10) s.chasing = false;
+          }
+          if (!player.hidden && s.chasing && sameFloor && dPlayer < 2.0) { capturePlayer(s.rank); break; }
+          if (s.alert > maxAlertThisFrame) maxAlertThisFrame = s.alert;
+        }
+
+        player.suspicion = player.hidden ? 0 : maxAlertThisFrame;
+        stealthLabel.textContent = player.hidden ? 'OCULTO EN SOMBRAS (0%)' : 'DETECCIÓN / ALERTA';
+        stealthBar.style.width = `${Math.round(player.suspicion)}%`;
+
+        if (!player.exitedCitadel && player.z < -165 && Math.abs(player.x - 28) < 9) {
+          player.exitedCitadel = true; playTone(440, 0.2, 'triangle', 0.12);
+          flashScreen('#143a4d'); showZoneBanner('¡CASTILLO SUPERADO! CORRE AL REFUGIO REBELDE', '#44ddff'); updateObjectiveUI();
+        }
+        if (!player.reachedSanctuary && dist2D(player.x, player.z, 0, -285) < 7.5) {
+          player.reachedSanctuary = true; sentinels.forEach(s => { s.chasing = false; s.alert = 0; });
+          playTone(523, 0.25, 'triangle', 0.14);
+          showZoneBanner(`¡VICTORIA TOTAL! SALVASTE A ${player.freedCount}/${prisoners.length} PRISIONEROS — [R] REINICIAR`, '#ffaa33');
+          addChatMessage('SISTEMA', `¡Escapaste de los 5 niveles del Castillo! Rescatados: ${player.freedCount}/${prisoners.length}.`, 'system');
+          updateObjectiveUI();
+        }
+      }
+
+      const targetFov = isSprinting ? 76 : 68;
+      if (Math.abs(camera.fov - targetFov) > 0.05) {
+        camera.fov += (targetFov - camera.fov) * Math.min(1, dt * 8); camera.updateProjectionMatrix();
+      }
+
+      playerMesh.position.set(player.x, player.groundY, player.z);
+      playerMesh.rotation.y = player.yaw;
+
+      const rig = playerMesh.userData.rig;
+      if (player.crouching || player.hidden) { rig.bodyPivot.position.y = -0.35; rig.bodyPivot.rotation.x = -0.22; }
+      else { rig.bodyPivot.position.y = 0; rig.bodyPivot.rotation.x = playerMoving ? (isSprinting ? -0.18 : -0.08) : 0; }
+
+      if (playerMoving) {
+        rig.legL.rotation.x = Math.sin(player.walkPhase) * (isSprinting ? 0.68 : 0.52);
+        rig.legR.rotation.x = -Math.sin(player.walkPhase) * (isSprinting ? 0.68 : 0.52);
+        rig.armL.rotation.x = -Math.sin(player.walkPhase) * (isSprinting ? 0.58 : 0.42);
+        rig.armR.rotation.x = Math.sin(player.walkPhase) * (isSprinting ? 0.58 : 0.42);
+        rig.neckChainGroup.rotation.z = Math.sin(player.walkPhase) * 0.22;
+      } else {
+        rig.legL.rotation.x = 0; rig.legR.rotation.x = 0; rig.armL.rotation.x = 0; rig.armR.rotation.x = 0;
+        rig.neckChainGroup.rotation.z = Math.sin(now * 0.002) * 0.05;
+      }
+
+      const fx = -Math.sin(player.yaw), fz = -Math.cos(player.yaw);
+      const rx = Math.cos(player.yaw), rz = -Math.sin(player.yaw);
+      const targetX = player.x + rx * 0.28, targetY = player.groundY + ((player.crouching || player.hidden) ? 1.1 : 1.52), targetZ = player.z + rz * 0.28;
+      const camDist = 3.1, horizDist = camDist * Math.cos(player.pitch * 0.72), vertOffset = 0.45 - camDist * Math.sin(player.pitch * 0.72);
+      const idealCamPos = new THREE.Vector3(targetX - fx * horizDist, Math.max(player.groundY + 0.35, targetY + vertOffset), targetZ - fz * horizDist);
+      const targetVec = new THREE.Vector3(targetX, targetY, targetZ);
+      const camDir = idealCamPos.clone().sub(targetVec), desiredDist = camDir.length();
+      camRay.set(targetVec, camDir.clone().normalize()); camRay.far = desiredDist;
+      const camHits = camRay.intersectObjects(occluders, false);
+      if (camHits.length > 0 && camHits[0].distance < desiredDist) {
+        camera.position.copy(targetVec).addScaledVector(camDir.normalize(), Math.max(0.45, camHits[0].distance - 0.25));
+      } else { camera.position.copy(idealCamPos); }
+      camera.lookAt(targetVec);
+
+      drawRadar(detectRange);
+      renderer.render(scene, camera);
+    }
+    requestAnimationFrame(animate);
+  } catch (err) {
+    errorMsgEl.style.display = 'block';
+    errorMsgEl.textContent = 'Error al iniciar 3D: ' + err.message;
+  }
+})();
+</script>
+</body>
+</html>
+
