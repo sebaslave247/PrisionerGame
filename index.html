@@ -1752,12 +1752,12 @@
       let lang = 'es-ES', gender = 'male', pitch = 1, rate = 0.96;
       if (type === 'guard' || type === 'inquisitor') {
         // Amas y carceleras: voz femenina en español mexicano, con pitch propio por personaje.
-        lang = 'es-MX'; gender = 'female'; pitch = stablePitchFor('ama:' + sender, 1.08, 1.38); rate = 0.93;
+        lang = 'es-MX'; gender = 'female'; pitch = stablePitchFor('ama:' + sender, 1.42, 1.72); rate = 0.93;
       } else if (type === 'player') {
         lang = 'es-ES'; gender = 'male'; pitch = 0.92; rate = 0.98;
       } else if (type === 'prisoner') {
         // Cada prisionero conserva una voz masculina diferenciada.
-        lang = 'es-ES'; gender = 'male'; pitch = stablePitchFor('prisionero:' + sender, 0.76, 1.12); rate = 0.94 + (pitch - 0.82) * 0.2;
+        lang = 'es-ES'; gender = 'male'; pitch = stablePitchFor('prisionero:' + sender, 0.62, 0.82); rate = 0.94 + (pitch - 0.82) * 0.2;
       } else return; // Los avisos del sistema no son diálogos de personajes.
       const cleanText = String(message).replace(/[«»“”"]/g, '').trim();
       if (!cleanText) return;
@@ -2232,14 +2232,34 @@
       return bestY;
     }
 
-    function canMove(nx, nz, footY, radius = 0.42) {
+    function canMove(nx, nz, footY, radius = 0.36) {
       for (const c of colliders) {
         if (!c.active) continue;
         if (footY + 1.5 > c.minY && footY + 0.45 < c.maxY) {
-          if (nx + radius > c.minX && nx - radius < c.maxX && nz + radius > c.minZ && nz - radius < c.maxZ) return false;
+          // Huella circular: evita que las esquinas de una caja imaginaria
+          // enganchen al protagonista en pasillos y encuentros entre muros.
+          const closestX = Math.max(c.minX, Math.min(nx, c.maxX));
+          const closestZ = Math.max(c.minZ, Math.min(nz, c.maxZ));
+          const dx = nx - closestX;
+          const dz = nz - closestZ;
+          if (dx * dx + dz * dz < radius * radius) return false;
         }
       }
       return true;
+    }
+
+    function movePlayerWithCollision(dx, dz) {
+      // Subdividir el movimiento evita atravesar colisionadores y reduce bloqueos
+      // al rozar esquinas, incluso cuando baja la tasa de fotogramas.
+      const steps = Math.max(1, Math.ceil(Math.max(Math.abs(dx), Math.abs(dz)) / 0.12));
+      const stepX = dx / steps;
+      const stepZ = dz / steps;
+      for (let i = 0; i < steps; i++) {
+        const nextX = player.x + stepX;
+        if (canMove(nextX, player.z, player.groundY)) player.x = nextX;
+        const nextZ = player.z + stepZ;
+        if (canMove(player.x, nextZ, player.groundY)) player.z = nextZ;
+      }
     }
 
     const losRay = new THREE.Raycaster();
@@ -2569,8 +2589,7 @@
           const dx = (-sinY * moveForward + cosY * moveRight) * speed * dt;
           const dz = (-cosY * moveForward - sinY * moveRight) * speed * dt;
 
-          if (canMove(player.x + dx, player.z, player.groundY)) player.x += dx;
-          if (canMove(player.x, player.z + dz, player.groundY)) player.z += dz;
+          movePlayerWithCollision(dx, dz);
           player.walkPhase += dt * speed * 2.5;
         } else if (!player.chained) {
           player.vigor = Math.min(100, player.vigor + dt * 6);
