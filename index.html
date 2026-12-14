@@ -227,6 +227,16 @@
 <script>
 (() => {
   const errorMsgEl = document.getElementById('errorMsg');
+  const levelTransition = document.getElementById('levelTransition');
+  const enterLevel2Btn = document.getElementById('enterLevel2');
+  const level2Frame = document.getElementById('level2Frame');
+  let level2Unlocked = false;
+  enterLevel2Btn.addEventListener('click', () => {
+    levelTransition.classList.remove('active');
+    level2Frame.style.display = 'block';
+    level2Frame.src = 'level2.html?continue=1';
+    document.body.style.overflow = 'hidden';
+  });
   if (typeof THREE === 'undefined') {
     errorMsgEl.style.display = 'block';
     errorMsgEl.textContent = 'Error: No se pudo cargar Three.js. Verifica tu conexión a internet.';
