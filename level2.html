@@ -1372,12 +1372,12 @@
       let lang = 'es-ES', gender = 'male', pitch = 1, rate = 0.96;
       if (type === 'guard' || type === 'inquisitor') {
         // Amas y carceleras: voz femenina en español mexicano, con pitch propio por personaje.
-        lang = 'es-MX'; gender = 'female'; pitch = stablePitchFor('ama:' + sender, 1.08, 1.38); rate = 0.93;
+        lang = 'es-MX'; gender = 'female'; pitch = stablePitchFor('ama:' + sender, 1.42, 1.72); rate = 0.93;
       } else if (type === 'player') {
         lang = 'es-ES'; gender = 'male'; pitch = 0.92; rate = 0.98;
       } else if (type === 'prisoner') {
         // Cada prisionero conserva una voz masculina diferenciada.
-        lang = 'es-ES'; gender = 'male'; pitch = stablePitchFor('prisionero:' + sender, 0.76, 1.12); rate = 0.94 + (pitch - 0.82) * 0.2;
+        lang = 'es-ES'; gender = 'male'; pitch = stablePitchFor('prisionero:' + sender, 0.62, 0.82); rate = 0.94 + (pitch - 0.82) * 0.2;
       } else return; // Los avisos del sistema no son diálogos de personajes.
       const cleanText = String(message).replace(/[«»“”"]/g, '').trim();
       if (!cleanText) return;
