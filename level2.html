@@ -1298,6 +1298,77 @@
     const radarCanvas = document.getElementById('radarCanvas');
     const rctx = radarCanvas.getContext('2d');
 
+    // --- VOCES DE PERSONAJES (Web Speech API nativa del navegador) ---
+    const speechQueue = [];
+    let speechBusy = false;
+    let cachedVoices = [];
+    const prisonerPitchCache = new Map();
+
+    function refreshSpeechVoices() {
+      if (!('speechSynthesis' in window)) return;
+      cachedVoices = window.speechSynthesis.getVoices() || [];
+    }
+    if ('speechSynthesis' in window) {
+      refreshSpeechVoices();
+      window.speechSynthesis.addEventListener('voiceschanged', refreshSpeechVoices);
+    }
+
+    function chooseVoice(lang, gender) {
+      if (!cachedVoices.length) refreshSpeechVoices();
+      const candidates = cachedVoices.filter(v => v.lang && v.lang.toLowerCase().startsWith(lang.toLowerCase()));
+      if (!candidates.length) return null;
+      const hints = gender === 'female'
+        ? /female|woman|zira|samantha|victoria|susan|aria|jenny|eva|lucia|monica|paulina|helena|sofia/i
+        : /male|man|david|jorge|pablo|diego|andres|andrés|alvaro|álvaro|raul|raúl|daniel|antonio|miguel|guy/i;
+      return candidates.find(v => hints.test(v.name)) || candidates[0];
+    }
+
+    function stablePitchFor(name) {
+      if (!prisonerPitchCache.has(name)) {
+        let hash = 0;
+        for (let i = 0; i < name.length; i++) hash = ((hash << 5) - hash + name.charCodeAt(i)) | 0;
+        prisonerPitchCache.set(name, 0.82 + (Math.abs(hash) % 37) / 100);
+      }
+      return prisonerPitchCache.get(name);
+    }
+
+    function speakCharacterLine(sender, message, type) {
+      if (!('speechSynthesis' in window) || !message) return;
+      let lang = 'es-ES', gender = 'male', pitch = 1, rate = 0.96;
+      if (type === 'guard' || type === 'inquisitor') {
+        lang = 'en-US'; gender = 'female'; pitch = type === 'inquisitor' ? 0.96 : 1.02; rate = 0.94;
+      } else if (type === 'player') {
+        lang = 'es-ES'; gender = 'male'; pitch = 0.92; rate = 0.98;
+      } else if (type === 'prisoner') {
+        lang = 'es-ES'; gender = 'male'; pitch = stablePitchFor(sender); rate = 0.94 + (pitch - 0.82) * 0.2;
+      } else return; // Los avisos del sistema no son diálogos de personajes.
+      const cleanText = String(message).replace(/[«»“”"]/g, '').trim();
+      if (!cleanText) return;
+      speechQueue.push({ text: cleanText, lang, gender, pitch, rate });
+      if (!speechBusy) playNextSpeech();
+    }
+
+    function playNextSpeech() {
+      if (!('speechSynthesis' in window) || speechQueue.length === 0) {
+        speechBusy = false;
+        return;
+      }
+      speechBusy = true;
+      const item = speechQueue.shift();
+      const utterance = new SpeechSynthesisUtterance(item.text);
+      utterance.lang = item.lang;
+      utterance.pitch = item.pitch;
+      utterance.rate = item.rate;
+      utterance.volume = 1;
+      const voice = chooseVoice(item.lang, item.gender);
+      if (voice) utterance.voice = voice;
+      utterance.onend = utterance.onerror = () => {
+        speechBusy = false;
+        playNextSpeech();
+      };
+      window.speechSynthesis.speak(utterance);
+    }
+
     function addChatMessage(sender, text, type = 'system') {
       const box = document.createElement('div'); box.className = `chat-msg ${type}`;
       const sDiv = document.createElement('div'); sDiv.className = 'chat-sender'; sDiv.textContent = sender;
@@ -1305,6 +1376,7 @@
       box.appendChild(sDiv); box.appendChild(tDiv); chatMessages.appendChild(box);
       while (chatMessages.children.length > 65) chatMessages.removeChild(chatMessages.firstChild);
       chatMessages.scrollTop = chatMessages.scrollHeight;
+      speakCharacterLine(sender, text, type);
     }
 
     const interrogationLines = [
