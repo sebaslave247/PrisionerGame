@@ -1308,6 +1308,7 @@
     // --- VOCES DE PERSONAJES (Web Speech API nativa del navegador) ---
     const speechQueue = [];
     let speechEnabled = true;
+    try { speechEnabled = localStorage.getItem('prisionerGameVoices') !== 'off'; } catch (e) {}
     const voiceToggle = document.getElementById('voiceToggle');
     function updateVoiceToggle() {
       if (!voiceToggle) return;
@@ -1319,6 +1320,7 @@
       updateVoiceToggle();
       voiceToggle.addEventListener('click', () => {
         speechEnabled = !speechEnabled;
+        try { localStorage.setItem('prisionerGameVoices', speechEnabled ? 'on' : 'off'); } catch (e) {}
         if (!speechEnabled && 'speechSynthesis' in window) {
           window.speechSynthesis.cancel();
           speechQueue.length = 0;
