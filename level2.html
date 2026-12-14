@@ -1344,21 +1344,25 @@
       window.speechSynthesis.addEventListener('voiceschanged', refreshSpeechVoices);
     }
 
-    function chooseVoice(lang, gender) {
+    function chooseVoice(locale, gender) {
       if (!cachedVoices.length) refreshSpeechVoices();
-      const candidates = cachedVoices.filter(v => v.lang && v.lang.toLowerCase().startsWith(lang.toLowerCase()));
-      if (!candidates.length) return null;
+      // Solo voces españolas: se prefiere la variante solicitada y luego cualquier es-* disponible.
+      const spanishVoices = cachedVoices.filter(v => v.lang && /^es([_-]|$)/i.test(v.lang));
+      if (!spanishVoices.length) return null;
+      const preferred = spanishVoices.filter(v => v.lang.toLowerCase().replace('_','-').startsWith(locale.toLowerCase()));
+      const candidates = preferred.length ? preferred : spanishVoices;
       const hints = gender === 'female'
-        ? /female|woman|zira|samantha|victoria|susan|aria|jenny|eva|lucia|monica|paulina|helena|sofia/i
-        : /male|man|david|jorge|pablo|diego|andres|andrés|alvaro|álvaro|raul|raúl|daniel|antonio|miguel|guy/i;
+        ? /female|woman|zira|samantha|victoria|susan|aria|jenny|eva|lucia|monica|paulina|helena|sofia|maria|mar[ií]a/i
+        : /male|man|david|jorge|pablo|diego|andres|andrés|alvaro|álvaro|raul|raúl|daniel|antonio|miguel|guy|juan|carlos/i;
       return candidates.find(v => hints.test(v.name)) || candidates[0];
     }
 
-    function stablePitchFor(name) {
+    function stablePitchFor(name, minPitch, maxPitch) {
       if (!prisonerPitchCache.has(name)) {
         let hash = 0;
         for (let i = 0; i < name.length; i++) hash = ((hash << 5) - hash + name.charCodeAt(i)) | 0;
-        prisonerPitchCache.set(name, 0.82 + (Math.abs(hash) % 37) / 100);
+        const normalized = (Math.abs(hash) % 1000) / 999;
+        prisonerPitchCache.set(name, minPitch + normalized * (maxPitch - minPitch));
       }
       return prisonerPitchCache.get(name);
     }
@@ -1367,11 +1371,13 @@
       if (!speechEnabled || !('speechSynthesis' in window) || !message) return;
       let lang = 'es-ES', gender = 'male', pitch = 1, rate = 0.96;
       if (type === 'guard' || type === 'inquisitor') {
-        lang = 'en-US'; gender = 'female'; pitch = type === 'inquisitor' ? 0.96 : 1.02; rate = 0.94;
+        // Amas y carceleras: voz femenina en español mexicano, con pitch propio por personaje.
+        lang = 'es-MX'; gender = 'female'; pitch = stablePitchFor('ama:' + sender, 1.08, 1.38); rate = 0.93;
       } else if (type === 'player') {
         lang = 'es-ES'; gender = 'male'; pitch = 0.92; rate = 0.98;
       } else if (type === 'prisoner') {
-        lang = 'es-ES'; gender = 'male'; pitch = stablePitchFor(sender); rate = 0.94 + (pitch - 0.82) * 0.2;
+        // Cada prisionero conserva una voz masculina diferenciada.
+        lang = 'es-ES'; gender = 'male'; pitch = stablePitchFor('prisionero:' + sender, 0.76, 1.12); rate = 0.94 + (pitch - 0.82) * 0.2;
       } else return; // Los avisos del sistema no son diálogos de personajes.
       const cleanText = String(message).replace(/[«»“”"]/g, '').trim();
       if (!cleanText) return;
@@ -1392,7 +1398,10 @@
       utterance.rate = item.rate;
       utterance.volume = 1;
       const voice = chooseVoice(item.lang, item.gender);
-      if (voice) utterance.voice = voice;
+      if (voice) {
+        utterance.voice = voice;
+        utterance.lang = voice.lang; // Garantiza que el sintetizador use una voz española disponible.
+      }
       utterance.onend = utterance.onerror = () => {
         speechBusy = false;
         playNextSpeech();
