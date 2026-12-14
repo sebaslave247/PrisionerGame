@@ -60,9 +60,16 @@
       display: flex; flex-direction: column; overflow: hidden;
     }
     #chatHeader {
-      padding: 7px 12px; font-size: 0.73rem; letter-spacing: 2px; font-weight: bold;
-      color: #e2747c; background: rgba(24, 10, 16, 0.92); border-bottom: 1px solid #381c24;
+      padding: 7px 9px; min-height: 34px; display: flex; align-items: center; justify-content: space-between;
+      gap: 8px; font-size: 0.68rem; letter-spacing: 1.4px; font-weight: bold;
+      color: #e2747c; background: rgba(24, 10, 14, 0.92); border-bottom: 1px solid #381c20;
     }
+    #voiceToggle {
+      flex: 0 0 auto; border: 1px solid #8b5555; border-radius: 3px; padding: 5px 7px;
+      color: #ffe5df; background: rgba(93, 35, 42, 0.9); font: bold 0.62rem Arial, sans-serif;
+      letter-spacing: 0.4px; cursor: pointer;
+    }
+    #voiceToggle[aria-pressed="false"] { color: #c2c2c2; border-color: #555; background: rgba(45, 45, 50, 0.9); }
     #chatMessages {
       flex: 1; overflow-y: auto; padding: 10px 12px;
       display: flex; flex-direction: column; gap: 8px;
@@ -178,7 +185,7 @@
   </div>
 
   <div id="chatPanel">
-    <div id="chatHeader">DIÁLOGOS DE LA SOBERANÍA OSCURA</div>
+    <div id="chatHeader"><span>DIÁLOGOS DE LA SOBERANÍA OSCURA</span><button id="voiceToggle" type="button" aria-pressed="true" title="Activar o desactivar las voces">🔊 VOCES: ACTIVADAS</button></div>
     <div id="chatMessages"></div>
     <div id="chatChoices"></div>
   </div>
@@ -1300,6 +1307,28 @@
 
     // --- VOCES DE PERSONAJES (Web Speech API nativa del navegador) ---
     const speechQueue = [];
+    let speechEnabled = true;
+    const voiceToggle = document.getElementById('voiceToggle');
+    function updateVoiceToggle() {
+      if (!voiceToggle) return;
+      voiceToggle.textContent = speechEnabled ? '🔊 VOCES: ACTIVADAS' : '🔇 VOCES: DESACTIVADAS';
+      voiceToggle.setAttribute('aria-pressed', String(speechEnabled));
+      voiceToggle.title = speechEnabled ? 'Desactivar lectura en voz alta' : 'Activar lectura en voz alta';
+    }
+    if (voiceToggle) {
+      updateVoiceToggle();
+      voiceToggle.addEventListener('click', () => {
+        speechEnabled = !speechEnabled;
+        if (!speechEnabled && 'speechSynthesis' in window) {
+          window.speechSynthesis.cancel();
+          speechQueue.length = 0;
+          speechBusy = false;
+        } else if (speechEnabled && 'speechSynthesis' in window) {
+          window.speechSynthesis.resume();
+        }
+        updateVoiceToggle();
+      });
+    }
     let speechBusy = false;
     let cachedVoices = [];
     const prisonerPitchCache = new Map();
@@ -1333,7 +1362,7 @@
     }
 
     function speakCharacterLine(sender, message, type) {
-      if (!('speechSynthesis' in window) || !message) return;
+      if (!speechEnabled || !('speechSynthesis' in window) || !message) return;
       let lang = 'es-ES', gender = 'male', pitch = 1, rate = 0.96;
       if (type === 'guard' || type === 'inquisitor') {
         lang = 'en-US'; gender = 'female'; pitch = type === 'inquisitor' ? 0.96 : 1.02; rate = 0.94;
@@ -1366,6 +1395,7 @@
         speechBusy = false;
         playNextSpeech();
       };
+      window.speechSynthesis.resume();
       window.speechSynthesis.speak(utterance);
     }
 
@@ -1508,7 +1538,7 @@
       startBtn.textContent = 'Comenzar descenso';
     }
     startBtn.addEventListener('click', () => {
-      initAudio(); gameStarted = true; overlay.style.display = 'none'; hud.style.display = 'block';
+      initAudio(); if (speechEnabled && 'speechSynthesis' in window) window.speechSynthesis.resume(); gameStarted = true; overlay.style.display = 'none'; hud.style.display = 'block';
       if (!interrogationStartedInChat) {
         interrogationStartedInChat = true;
         addChatMessage('SISTEMA', 'Estás en Subterráneo 2 (El Abismo). Rompe tus grilletes [E] para comenzar el ascenso de 5 pisos.', 'system');
