@@ -123,6 +123,19 @@
     #controlsHint {
       position: absolute; bottom: 10px; left: 14px; font-size: 0.76rem; color: #8c8782;
     }
+
+    #statusPanel, #chatPanel, #stealthWrap { box-shadow: 0 8px 28px rgba(0,0,0,.35); backdrop-filter: blur(5px); }
+    #statusPanel { border-left-width: 4px; }
+    #objective { text-shadow: 0 0 12px rgba(255,186,117,.28); }
+    #zoneBanner { box-shadow: 0 0 24px rgba(68,204,255,.2); }
+    .chat-msg { box-shadow: inset 0 0 16px rgba(255,255,255,.025); }
+    #levelChapter {
+      position: absolute; top: 244px; right: 18px; width: 220px; padding: 10px 12px;
+      color: #c9e9ff; background: rgba(8,13,22,.86); border: 1px solid rgba(110,190,230,.38);
+      font-size: .72rem; line-height: 1.5; letter-spacing: .7px;
+    }
+    #levelChapter strong { display:block; color:#ffca8a; letter-spacing:1.5px; margin-bottom:4px; }
+
   </style>
   <script src="https://cdn.jsdelivr.net/npm/three@0.147.0/build/three.min.js"></script>
   <script>
@@ -171,6 +184,7 @@
   </div>
 
   <div id="zoneBanner"></div>
+  <div id="levelChapter"><strong>CAPÍTULO II · EL ABISMO</strong>La salida no está arriba. Reúne provisiones, ayuda a los cautivos y sigue el rastro de las seis llaves.</div>
 
   <div id="radarWrap">
     <canvas id="radarCanvas" width="220" height="220"></canvas>
@@ -1284,6 +1298,77 @@
     const radarCanvas = document.getElementById('radarCanvas');
     const rctx = radarCanvas.getContext('2d');
 
+    // --- VOCES DE PERSONAJES (Web Speech API nativa del navegador) ---
+    const speechQueue = [];
+    let speechBusy = false;
+    let cachedVoices = [];
+    const prisonerPitchCache = new Map();
+
+    function refreshSpeechVoices() {
+      if (!('speechSynthesis' in window)) return;
+      cachedVoices = window.speechSynthesis.getVoices() || [];
+    }
+    if ('speechSynthesis' in window) {
+      refreshSpeechVoices();
+      window.speechSynthesis.addEventListener('voiceschanged', refreshSpeechVoices);
+    }
+
+    function chooseVoice(lang, gender) {
+      if (!cachedVoices.length) refreshSpeechVoices();
+      const candidates = cachedVoices.filter(v => v.lang && v.lang.toLowerCase().startsWith(lang.toLowerCase()));
+      if (!candidates.length) return null;
+      const hints = gender === 'female'
+        ? /female|woman|zira|samantha|victoria|susan|aria|jenny|eva|lucia|monica|paulina|helena|sofia/i
+        : /male|man|david|jorge|pablo|diego|andres|andrés|alvaro|álvaro|raul|raúl|daniel|antonio|miguel|guy/i;
+      return candidates.find(v => hints.test(v.name)) || candidates[0];
+    }
+
+    function stablePitchFor(name) {
+      if (!prisonerPitchCache.has(name)) {
+        let hash = 0;
+        for (let i = 0; i < name.length; i++) hash = ((hash << 5) - hash + name.charCodeAt(i)) | 0;
+        prisonerPitchCache.set(name, 0.82 + (Math.abs(hash) % 37) / 100);
+      }
+      return prisonerPitchCache.get(name);
+    }
+
+    function speakCharacterLine(sender, message, type) {
+      if (!('speechSynthesis' in window) || !message) return;
+      let lang = 'es-ES', gender = 'male', pitch = 1, rate = 0.96;
+      if (type === 'guard' || type === 'inquisitor') {
+        lang = 'en-US'; gender = 'female'; pitch = type === 'inquisitor' ? 0.96 : 1.02; rate = 0.94;
+      } else if (type === 'player') {
+        lang = 'es-ES'; gender = 'male'; pitch = 0.92; rate = 0.98;
+      } else if (type === 'prisoner') {
+        lang = 'es-ES'; gender = 'male'; pitch = stablePitchFor(sender); rate = 0.94 + (pitch - 0.82) * 0.2;
+      } else return; // Los avisos del sistema no son diálogos de personajes.
+      const cleanText = String(message).replace(/[«»“”"]/g, '').trim();
+      if (!cleanText) return;
+      speechQueue.push({ text: cleanText, lang, gender, pitch, rate });
+      if (!speechBusy) playNextSpeech();
+    }
+
+    function playNextSpeech() {
+      if (!('speechSynthesis' in window) || speechQueue.length === 0) {
+        speechBusy = false;
+        return;
+      }
+      speechBusy = true;
+      const item = speechQueue.shift();
+      const utterance = new SpeechSynthesisUtterance(item.text);
+      utterance.lang = item.lang;
+      utterance.pitch = item.pitch;
+      utterance.rate = item.rate;
+      utterance.volume = 1;
+      const voice = chooseVoice(item.lang, item.gender);
+      if (voice) utterance.voice = voice;
+      utterance.onend = utterance.onerror = () => {
+        speechBusy = false;
+        playNextSpeech();
+      };
+      window.speechSynthesis.speak(utterance);
+    }
+
     function addChatMessage(sender, text, type = 'system') {
       const box = document.createElement('div'); box.className = `chat-msg ${type}`;
       const sDiv = document.createElement('div'); sDiv.className = 'chat-sender'; sDiv.textContent = sender;
@@ -1291,6 +1376,7 @@
       box.appendChild(sDiv); box.appendChild(tDiv); chatMessages.appendChild(box);
       while (chatMessages.children.length > 65) chatMessages.removeChild(chatMessages.firstChild);
       chatMessages.scrollTop = chatMessages.scrollHeight;
+      speakCharacterLine(sender, text, type);
     }
 
     const interrogationLines = [
@@ -1380,7 +1466,10 @@
       if (!exitDoor.opened) { objectiveEl.textContent = 'OBJETIVO: Desciende al Nivel 1 y abre el Gran Portón Norte hacia el Patio'; return; }
       if (!player.exitedCitadel) { objectiveEl.textContent = 'OBJETIVO: Cruza la Brecha Celeste hacia el Mundo Abierto'; return; }
       if (!player.reachedSanctuary) { objectiveEl.textContent = 'OBJETIVO: Alcanza el Refugio Rebelde (al Norte)'; return; }
-      objectiveEl.textContent = `¡VICTORIA TOTAL! Salvados: ${player.freedCount}/${prisoners.length} ([R] reiniciar)`;
+      const rescued = player.freedCount;
+      if (rescued === prisoners.length) objectiveEl.textContent = `FINAL PERFECTO: ¡Todos libres! ${rescued}/${prisoners.length} — [R] reiniciar`;
+      else if (rescued >= 6) objectiveEl.textContent = `FINAL DE RESISTENCIA: ${rescued}/${prisoners.length} rescatados — [R] reiniciar`;
+      else objectiveEl.textContent = `FINAL INCOMPLETO: ${rescued}/${prisoners.length}. La fuga continúa, pero quedan cautivos — [R] reiniciar`;
     }
 
     function showZoneBanner(msg, color = '#44ccff') {
@@ -1413,6 +1502,11 @@
       } catch (e) {}
     }
 
+    if (new URLSearchParams(location.search).get('continue') === '1') {
+      document.querySelector('#overlay h1').textContent = 'EL ABISMO — CONTINUACIÓN';
+      document.querySelector('#overlay p').innerHTML = '<b>CAPÍTULO II DESBLOQUEADO</b><br><br>La compuerta se cerró sobre ti. Estás en el nivel más profundo. Encuentra la ganzúa, rompe tus grilletes y asciende.';
+      startBtn.textContent = 'Comenzar descenso';
+    }
     startBtn.addEventListener('click', () => {
       initAudio(); gameStarted = true; overlay.style.display = 'none'; hud.style.display = 'block';
       if (!interrogationStartedInChat) {
@@ -2007,8 +2101,10 @@
         if (!player.reachedSanctuary && dist2D(player.x, player.z, 0, -285) < 7.5) {
           player.reachedSanctuary = true; sentinels.forEach(s => { s.chasing = false; s.alert = 0; });
           playTone(523, 0.25, 'triangle', 0.14);
-          showZoneBanner(`¡VICTORIA TOTAL! SALVASTE A ${player.freedCount}/${prisoners.length} PRISIONEROS — [R] REINICIAR`, '#ffaa33');
-          addChatMessage('SISTEMA', `¡Escapaste de los 5 niveles del Castillo! Rescatados: ${player.freedCount}/${prisoners.length}.`, 'system');
+          const ending = player.freedCount === prisoners.length ? 'FINAL PERFECTO' : (player.freedCount >= 6 ? 'FINAL DE RESISTENCIA' : 'FINAL INCOMPLETO');
+          showZoneBanner(`${ending} — ${player.freedCount}/${prisoners.length} PRISIONEROS LIBRES — [R] REINICIAR`, '#ffaa33');
+          addChatMessage('SISTEMA', `Has atravesado los cinco pisos del castillo. ${player.freedCount} de ${prisoners.length} prisioneros lograron escapar. ${ending === 'FINAL PERFECTO' ? 'La rebelión tiene ahora nueve voces.' : 'La historia aún guarda nombres que rescatar.'}`, 'system');
+          addChatMessage('PRISIONERO RESCATADO', ending === 'FINAL PERFECTO' ? '«No queda nadie atrás. Por primera vez, el silencio pertenece a quienes eran libres».' : '«Hemos salido… pero todavía escucho sus golpes desde las celdas. Algún día volveremos».', 'prisoner');
           updateObjectiveUI();
         }
       }

@@ -136,6 +136,26 @@
     #controlsHint {
       position: absolute; bottom: 10px; left: 14px; font-size: 0.76rem; color: #8c8782;
     }
+
+    #levelTransition {
+      position: fixed; inset: 0; z-index: 80; display: none;
+      align-items: center; justify-content: center; flex-direction: column;
+      text-align: center; padding: 24px;
+      background: radial-gradient(ellipse at center, rgba(18,30,42,.88), rgba(2,4,9,.98));
+      color: #e8f4ff; backdrop-filter: blur(8px);
+    }
+    #levelTransition.active { display: flex; animation: transitionFade .9s ease both; }
+    #levelTransition h2 { color: #8ce8ff; letter-spacing: 5px; font-size: clamp(1.5rem,4vw,3rem); text-shadow: 0 0 26px #36bde9; margin: 0 0 12px; }
+    #levelTransition p { max-width: 650px; line-height: 1.7; color: #d2dce5; }
+    #levelTransition button {
+      margin-top: 18px; padding: 15px 30px; cursor: pointer; letter-spacing: 2px;
+      color: #f3fbff; border: 1px solid #78dfff; background: linear-gradient(135deg,#123b50,#155c70);
+      box-shadow: 0 0 28px rgba(50,190,230,.28); text-transform: uppercase; font-weight: 700;
+    }
+    #levelTransition button:hover { filter: brightness(1.3); box-shadow: 0 0 36px rgba(50,190,230,.55); }
+    #level2Frame { position: fixed; inset: 0; z-index: 70; width: 100%; height: 100%; border: 0; display: none; background: #030509; }
+    @keyframes transitionFade { from { opacity: 0; transform: scale(1.025); } to { opacity: 1; transform: scale(1); } }
+
   </style>
   <script src="https://cdn.jsdelivr.net/npm/three@0.147.0/build/three.min.js"></script>
   <script>
@@ -196,9 +216,27 @@
   <div id="controlsHint">WASD: Mover | Shift+WASD: Correr | C: Agachar | E: Interactuar | 1-3: Responder | P: Pausa</div>
 </div>
 
+<div id="levelTransition" role="dialog" aria-modal="true">
+  <h2>LA COMPUERTA DEL ABISMO</h2>
+  <p id="transitionText">La primera prisión ha quedado atrás. Bajo tus pies se abre una compuerta antigua. Al otro lado aguarda un calabozo mucho más profundo.</p>
+  <p><strong>Nuevo objetivo:</strong> desciende, encuentra la salida y libera a quienes siguen encerrados.</p>
+  <button id="enterLevel2">Descender al Nivel 2</button>
+</div>
+<iframe id="level2Frame" title="Nivel 2 — Castillo de la Soberanía Oscura" allow="autoplay; fullscreen; pointer-lock"></iframe>
+
 <script>
 (() => {
   const errorMsgEl = document.getElementById('errorMsg');
+  const levelTransition = document.getElementById('levelTransition');
+  const enterLevel2Btn = document.getElementById('enterLevel2');
+  const level2Frame = document.getElementById('level2Frame');
+  let level2Unlocked = false;
+  enterLevel2Btn.addEventListener('click', () => {
+    levelTransition.classList.remove('active');
+    level2Frame.style.display = 'block';
+    level2Frame.src = 'level2.html?continue=1';
+    document.body.style.overflow = 'hidden';
+  });
   if (typeof THREE === 'undefined') {
     errorMsgEl.style.display = 'block';
     errorMsgEl.textContent = 'Error: No se pudo cargar Three.js. Verifica tu conexión a internet.';
@@ -1640,6 +1678,77 @@
     const rctx = radarCanvas.getContext('2d');
 
     // --- SISTEMA DE CHAT LATERAL IZQUIERDO ---
+    // --- VOCES DE PERSONAJES (Web Speech API nativa del navegador) ---
+    const speechQueue = [];
+    let speechBusy = false;
+    let cachedVoices = [];
+    const prisonerPitchCache = new Map();
+
+    function refreshSpeechVoices() {
+      if (!('speechSynthesis' in window)) return;
+      cachedVoices = window.speechSynthesis.getVoices() || [];
+    }
+    if ('speechSynthesis' in window) {
+      refreshSpeechVoices();
+      window.speechSynthesis.addEventListener('voiceschanged', refreshSpeechVoices);
+    }
+
+    function chooseVoice(lang, gender) {
+      if (!cachedVoices.length) refreshSpeechVoices();
+      const candidates = cachedVoices.filter(v => v.lang && v.lang.toLowerCase().startsWith(lang.toLowerCase()));
+      if (!candidates.length) return null;
+      const hints = gender === 'female'
+        ? /female|woman|zira|samantha|victoria|susan|aria|jenny|eva|lucia|monica|paulina|helena|sofia/i
+        : /male|man|david|jorge|pablo|diego|andres|andrés|alvaro|álvaro|raul|raúl|daniel|antonio|miguel|guy/i;
+      return candidates.find(v => hints.test(v.name)) || candidates[0];
+    }
+
+    function stablePitchFor(name) {
+      if (!prisonerPitchCache.has(name)) {
+        let hash = 0;
+        for (let i = 0; i < name.length; i++) hash = ((hash << 5) - hash + name.charCodeAt(i)) | 0;
+        prisonerPitchCache.set(name, 0.82 + (Math.abs(hash) % 37) / 100);
+      }
+      return prisonerPitchCache.get(name);
+    }
+
+    function speakCharacterLine(sender, message, type) {
+      if (!('speechSynthesis' in window) || !message) return;
+      let lang = 'es-ES', gender = 'male', pitch = 1, rate = 0.96;
+      if (type === 'guard' || type === 'inquisitor') {
+        lang = 'en-US'; gender = 'female'; pitch = type === 'inquisitor' ? 0.96 : 1.02; rate = 0.94;
+      } else if (type === 'player') {
+        lang = 'es-ES'; gender = 'male'; pitch = 0.92; rate = 0.98;
+      } else if (type === 'prisoner') {
+        lang = 'es-ES'; gender = 'male'; pitch = stablePitchFor(sender); rate = 0.94 + (pitch - 0.82) * 0.2;
+      } else return; // Los avisos del sistema no son diálogos de personajes.
+      const cleanText = String(message).replace(/[«»“”"]/g, '').trim();
+      if (!cleanText) return;
+      speechQueue.push({ text: cleanText, lang, gender, pitch, rate });
+      if (!speechBusy) playNextSpeech();
+    }
+
+    function playNextSpeech() {
+      if (!('speechSynthesis' in window) || speechQueue.length === 0) {
+        speechBusy = false;
+        return;
+      }
+      speechBusy = true;
+      const item = speechQueue.shift();
+      const utterance = new SpeechSynthesisUtterance(item.text);
+      utterance.lang = item.lang;
+      utterance.pitch = item.pitch;
+      utterance.rate = item.rate;
+      utterance.volume = 1;
+      const voice = chooseVoice(item.lang, item.gender);
+      if (voice) utterance.voice = voice;
+      utterance.onend = utterance.onerror = () => {
+        speechBusy = false;
+        playNextSpeech();
+      };
+      window.speechSynthesis.speak(utterance);
+    }
+
     function addChatMessage(sender, text, type = 'system') {
       const box = document.createElement('div');
       box.className = `chat-msg ${type}`;
@@ -1656,6 +1765,7 @@
         chatMessages.removeChild(chatMessages.firstChild);
       }
       chatMessages.scrollTop = chatMessages.scrollHeight;
+      speakCharacterLine(sender, text, type);
     }
 
     const interrogationLines = [
@@ -1794,7 +1904,8 @@
       if (!player.keysFound.crimson) { objectiveEl.textContent = 'OBJETIVO: Toma la Llave Carmesí detrás de la Matriarca Nyx'; return; }
       if (!player.gates.g4) { objectiveEl.textContent = 'OBJETIVO: Baja por la Escalera Oeste y abre el Gran Portón Carmesí'; return; }
       if (!player.exitedCitadel) { objectiveEl.textContent = 'OBJETIVO: Rescata a los del patio y cruza la Brecha Celeste'; return; }
-      if (!player.reachedSanctuary) { objectiveEl.textContent = 'OBJETIVO: Alcanza el Refugio Rebelde en el Mundo Abierto'; return; }
+      if (!player.reachedSanctuary) { objectiveEl.textContent = 'OBJETIVO: Llega al refugio y descubre la compuerta secreta'; return; }
+      if (level2Unlocked) { objectiveEl.textContent = 'OBJETIVO: Desciende por la compuerta al Nivel 2'; return; }
       objectiveEl.textContent = `LIBERTAD CONQUISTADA — Salvados: ${player.freedCount}/${prisoners.length} ([R] reiniciar)`;
     }
 
@@ -2574,9 +2685,14 @@
           player.reachedSanctuary = true;
           sentinels.forEach(s => { s.chasing = false; s.alert = 0; });
           playTone(523, 0.25, 'triangle', 0.14); setTimeout(() => playTone(659, 0.35, 'triangle', 0.14), 160);
-          showZoneBanner(`¡REFUGIO ALCANZADO! SALVASTE A ${player.freedCount}/${prisoners.length} PRISIONEROS — [R] REINICIAR`, '#ffaa33');
-          addChatMessage('SISTEMA', `¡Alcanzaste el Refugio Rebelde! Rescataste a ${player.freedCount} de ${prisoners.length} prisioneros.`, 'system');
+          showZoneBanner('¡PRIMERA PRISIÓN SUPERADA! UNA COMPUERTA SE ABRE BAJO EL REFUGIO', '#8ce8ff');
+          addChatMessage('SISTEMA', 'El suelo tiembla. Una compuerta oculta se ha desbloqueado bajo el refugio.', 'system');
+          addChatMessage('PRISIONERO RESCATADO', '«No era una salida… era la entrada a otra prisión. Si bajamos juntos, podremos liberar a los demás».', 'prisoner');
           updateObjectiveUI();
+          if (!level2Unlocked) {
+            level2Unlocked = true;
+            setTimeout(() => levelTransition.classList.add('active'), 2600);
+          }
         }
       }
 
